@@ -43,6 +43,19 @@ stored in the output and printed; the analysis refuses a failed run.
 Nothing in ``src/`` is modified and no existing output is overwritten: files
 go to ``round3a.out_path`` as ``ck_spectra_<label>_<snapshot>_<proj>.npz``.
 
+**Weighted galaxy samples** (off by default; the mass-weighted programme,
+``docs/cross_corr/predictions/2026-11-21_mstar_weighted.md``).  The config
+key ``round3a.weightings`` maps a label to ``{quantity: mstar | host_mass,
+power: <p or 'a/b'>, floor_fraction: <q, optional>}``, and
+``round3a.weighted_samples`` lists the base samples to weight (default
+``['fid']``).  Each pair adds the sample ``<base>_<label>``: the same objects
+as the base, deposited with ``w = M^p`` (``+ M_min^p`` with a floor;
+``round3a_lib.galaxy_weights``), where ``M`` is ``SubhaloMStar`` or the
+parent FoF ``GroupMass``.  Its Poisson level and self-pair terms use
+``N_eff = (sum w)^2 / sum w^2`` instead of the count.  With weightings, the
+doubly filtered rows also cover ``e`` and every weighted and base sample.
+Without the key the output is unchanged.
+
 Usage
 -----
     cd scripts/
@@ -54,6 +67,7 @@ Usage
 import argparse
 import sys
 import time
+from fractions import Fraction
 from pathlib import Path
 
 import numpy as np
@@ -115,7 +129,8 @@ def pair_name(a, b):
     return f'{name}_{sample}' if sample else name
 
 
-def deposit_galaxies(subhalos, indices, projection, n_pixels, lbox):
+def deposit_galaxies(subhalos, indices, projection, n_pixels, lbox,
+                     weights=None):
     """NGP galaxy count map, exactly as ``rprofiles.make_galaxy_field``.
 
     Args:
@@ -124,22 +139,45 @@ def deposit_galaxies(subhalos, indices, projection, n_pixels, lbox):
         projection (str): 'xy', 'xz' or 'yz'.
         n_pixels (int): Pixels per side.
         lbox (float): Box size, ckpc/h.
+        weights (np.ndarray, optional): Per-galaxy weights, aligned with
+            ``indices``.  Defaults to None (unit weights, a count map).
 
     Returns:
-        np.ndarray: Count map, float64, ``(n_pixels, n_pixels)``.
+        np.ndarray: Count (or weight) map, float64, ``(n_pixels, n_pixels)``.
     """
     pos2d = rp.project_positions(subhalos['SubhaloPos'][indices], projection)
     tracks = np.ascontiguousarray(
         np.array([pos2d[:, 0], pos2d[:, 1]], dtype=np.float64))
     bins = np.array([n_pixels, n_pixels], dtype=np.int64)
     ranges = np.array([[0.0, lbox], [0.0, lbox]], dtype=np.float64)
-    weights = np.ones(tracks.shape[1], dtype=np.float64)
+    if weights is None:
+        weights = np.ones(tracks.shape[1], dtype=np.float64)
+    else:
+        weights = np.ascontiguousarray(weights, dtype=np.float64)
+        if weights.shape != (tracks.shape[1],):
+            raise ValueError('weights must align with indices.')
     return hist2d_numba_seq(tracks, bins, ranges, weights=weights)
+
+
+def parse_power(value):
+    """Exponent from a number or a fraction string such as ``'2/3'``.
+
+    Args:
+        value (float or str): The configured power.
+
+    Returns:
+        float: The exponent.
+    """
+    return float(Fraction(value)) if isinstance(value, str) else float(value)
 
 
 def build_samples(stacker, subhalos, projection, n_pixels, cfg, r3cfg,
                   verbose=True):
-    """Build the four galaxy samples as NGP count maps.
+    """Build the galaxy samples as NGP count (or weight) maps.
+
+    Always ``fid``; ``alt`` and the ``lo``/``hi`` parent-mass halves when
+    configured; and one weighted copy of each base in
+    ``round3a.weighted_samples`` per entry of ``round3a.weightings``.
 
     Args:
         stacker (SimulationStacker): Configured stacker.
@@ -152,7 +190,9 @@ def build_samples(stacker, subhalos, projection, n_pixels, cfg, r3cfg,
 
     Returns:
         dict: Sample name to ``{'map', 'n_gal', 'nbar_pix', 'target',
-        'description', 'parent_mass_range'}``.
+        'description', 'parent_mass_range'}``; weighted samples also carry
+        ``'base'``, ``'n_obj'``, ``'n_eff'`` (``nbar_pix = n_eff / n^2``),
+        ``'weighting'`` and ``'log10_m_min'`` (NaN without a floor).
 
     Raises:
         RuntimeError: If the re-deposited fiducial map differs from
@@ -174,17 +214,23 @@ def build_samples(stacker, subhalos, projection, n_pixels, cfg, r3cfg,
                            'rprofiles.make_galaxy_field.')
     samples['fid'] = {'map': fid_map, 'target': target,
                       'description': f'SHAM {target:g} (cMpc/h)^-3, as round two'}
+    base_idx = {'fid': fid_idx}
 
     alt = r3cfg.get('alt_abundance_target')
     if alt is not None:
-        alt_map, _ = rp.make_galaxy_field(
+        alt_map, alt_idx = rp.make_galaxy_field(
             stacker, projection, n_pixels, float(alt),
             parent_mass_upper=upper, subhalos=subhalos)
         samples['alt'] = {'map': alt_map, 'target': float(alt),
                           'description': f'SHAM {float(alt):g} (cMpc/h)^-3'}
+        base_idx['alt'] = alt_idx
+
+    weightings = r3cfg.get('weightings') or {}
+    parents = None
+    if r3cfg.get('mass_split', True) or weightings:
+        parents = stacker.loadHalos()
 
     if r3cfg.get('mass_split', True):
-        parents = stacker.loadHalos()
         pmass = np.asarray(parents['GroupMass'])[
             np.asarray(subhalos['SubhaloGrNr'])[fid_idx]]
         lo, hi = lib.split_by_parent_mass(fid_idx, pmass)
@@ -199,7 +245,54 @@ def build_samples(stacker, subhalos, projection, n_pixels, cfg, r3cfg,
                                 f'{m.min():.3e}-{m.max():.3e} Msun/h'),
                 'parent_mass_range': (float(m.min()), float(m.max()))}
 
+    bases = r3cfg.get('weighted_samples', ['fid']) if weightings else ()
+    if len(set(bases)) != len(bases):
+        raise ValueError(f'Duplicate weighted_samples entry in {bases!r}.')
+    for base in bases:
+        if base not in base_idx:
+            raise KeyError(f'Weighted base sample {base!r} is not built or '
+                           "not supported (only 'fid' and 'alt').")
+        idx = base_idx[base]
+        for label, spec in weightings.items():
+            quantity = spec['quantity']
+            if quantity == 'mstar':
+                mass = np.asarray(subhalos['SubhaloMStar'])[idx]
+            elif quantity == 'host_mass':
+                mass = np.asarray(parents['GroupMass'])[
+                    np.asarray(subhalos['SubhaloGrNr'])[idx]]
+            else:
+                raise ValueError(f'Unknown weighting quantity {quantity!r}.')
+            power = parse_power(spec['power'])
+            floor = spec.get('floor_fraction')
+            w, m_min = lib.galaxy_weights(mass, power, floor)
+            samples[f'{base}_{label}'] = {
+                'map': deposit_galaxies(subhalos, idx, projection, n_pixels,
+                                        lbox, weights=w),
+                'target': samples[base]['target'],
+                'base': base,
+                'n_obj': int(idx.size),
+                'n_eff': lib.effective_number(w),
+                'weighting': (f'{quantity}^{power:.6g}'
+                              + ('' if floor is None else
+                                 f' + M_min^{power:.6g} (lowest '
+                                 f'{100 * float(floor):g} %)')),
+                'log10_m_min': (np.log10(m_min) if np.isfinite(m_min)
+                                else np.nan),
+                'description': (f'{base} weighted by {quantity}^{power:.4g}'
+                                + ('' if floor is None else
+                                   f' + floor {float(floor):g}'))}
+
     for name, s in samples.items():
+        if 'n_eff' in s:
+            # Weighted: the map sums to sum(w), not to a count, and the
+            # Poisson level is set by N_eff.
+            s['n_gal'] = s['n_obj']
+            s['nbar_pix'] = s['n_eff'] / npix2
+            if verbose:
+                print(f"    sample {name}: {s['n_gal']:7d} galaxies, "
+                      f"N_eff/N = {s['n_eff'] / s['n_gal']:.4f}  "
+                      f"({s['description']})", flush=True)
+            continue
         s['n_gal'] = int(round(s['map'].sum()))
         s['nbar_pix'] = s['map'].sum() / npix2
         if verbose:
@@ -303,13 +396,15 @@ def process_simulation(sim_type, sim_entry, cfg, r3cfg, verbose=True):
 
         F = {k: scipy.fft.rfft2(deltas.pop(k), workers=lib.FFT_WORKERS)
              for k in ('m', 'b', 'e')}
-        for s in SAMPLE_ORDER:
-            if s in samples:
-                F[f'g:{s}'] = scipy.fft.rfft2(
-                    rp.to_overdensity(samples[s].pop('map')),
-                    workers=lib.FFT_WORKERS)
+        # Weighted samples follow the fixed order, in configuration order.
+        sample_names = ([s for s in SAMPLE_ORDER if s in samples]
+                        + [s for s in samples if s not in SAMPLE_ORDER])
+        weighted = [s for s in sample_names if 'n_eff' in samples[s]]
+        for s in sample_names:
+            F[f'g:{s}'] = scipy.fft.rfft2(
+                rp.to_overdensity(samples[s].pop('map')),
+                workers=lib.FFT_WORKERS)
         del deltas
-        sample_names = [s for s in SAMPLE_ORDER if s in samples]
         if verbose:
             print(f'    FFTs done ({time.time() - t0:.0f} s); '
                   f'{binning.n_bins} k bins', flush=True)
@@ -329,7 +424,9 @@ def process_simulation(sim_type, sim_entry, cfg, r3cfg, verbose=True):
                     for X in GAS_FIELDS for conv in CONVENTIONS]
         # Memory: 38 rows x n^2/2 modes x 8 bytes, about 30 GB at n = 14015
         # (FLAMINGO z ~ 0.30), 12 GB at n = 8869; peak RSS stays well inside a
-        # 512 GB CPU node.
+        # 512 GB CPU node.  With weighted samples (fid, alt and three
+        # weightings each, no mass split) it is 70 rows plus 38 doubly
+        # filtered rows, about 85 GB at n = 14015.
         stack = np.empty((len(rows) + len(med_rows), n_modes))
         spectra = {}
         norm = binning.area / float(n_pixels) ** 4
@@ -343,7 +440,9 @@ def process_simulation(sim_type, sim_entry, cfg, r3cfg, verbose=True):
             stack[i] = binning.weighted(re).ravel()
             del re
         for s in sample_names:
-            payload[f'shot_{s}'] = np.array(binning.area / samples[s]['n_gal'])
+            # Poisson level area / N_eff; N_eff is the count when unweighted.
+            payload[f'shot_{s}'] = np.array(
+                binning.area / samples[s].get('n_eff', samples[s]['n_gal']))
 
         # eta for each gas field and convention, from the continuous spectra.
         cont = {rp._pair_key(a, b): spectra[pair_name(a, b)]
@@ -378,8 +477,17 @@ def process_simulation(sim_type, sim_entry, cfg, r3cfg, verbose=True):
 
         # Exact amplitudes, kernel by kernel.  The doubly filtered rows are
         # copied once so each kernel's K^2 product reads a contiguous block.
-        r2_rows = [row_of[r] for r in ('bm', 'mm', 'bb', 'gm_fid', 'gg_fid',
-                                       'bg_fid')]
+        r2_names = ['bm', 'mm', 'bb', 'gm_fid', 'gg_fid', 'bg_fid']
+        r2_samples = ['fid']
+        if weighted:
+            # The weighted samples and their bases, with the electron rows.
+            bases_w = {samples[w]['base'] for w in weighted}
+            r2_samples = [s for s in sample_names
+                          if s in weighted or s in bases_w]
+            r2_names = ['bm', 'mm', 'bb', 'em', 'ee', 'be']
+            for s in r2_samples:
+                r2_names += [f'gm_{s}', f'gg_{s}', f'bg_{s}', f'eg_{s}']
+        r2_rows = [row_of[r] for r in r2_names]
         stack2 = stack[r2_rows]
         n4 = float(n_pixels) ** 4
         out_Y, out_Y2, out_w, out_k0 = {}, {}, {}, {}
@@ -411,8 +519,9 @@ def process_simulation(sim_type, sim_entry, cfg, r3cfg, verbose=True):
             for s in sample_names:
                 r = row_of[f'gg_{s}']
                 out_Y[filt][r] -= out_k0[filt] / samples[s]['nbar_pix']
-            r2 = r2_rows.index(row_of['gg_fid'])
-            out_Y2[filt][r2] -= k2zero[filt] / samples['fid']['nbar_pix']
+            for s in r2_samples:
+                r2 = r2_rows.index(row_of[f'gg_{s}'])
+                out_Y2[filt][r2] -= k2zero[filt] / samples[s]['nbar_pix']
 
             for r, rname in enumerate(rows):
                 payload[f'Yx_{rname}_{filt}'] = out_Y[filt][r]
@@ -447,6 +556,10 @@ def process_simulation(sim_type, sim_entry, cfg, r3cfg, verbose=True):
             meta[f'nbar_pix_{s}'] = samples[s]['nbar_pix']
             meta[f'target_{s}'] = samples[s]['target']
             meta[f'description_{s}'] = samples[s]['description']
+        for s in weighted:
+            meta[f'n_eff_{s}'] = samples[s]['n_eff']
+            meta[f'weighting_{s}'] = samples[s]['weighting']
+            meta[f'log10_m_min_{s}'] = samples[s]['log10_m_min']
         for key, value in meta.items():
             payload[f'meta_{key}'] = np.array(value)
 

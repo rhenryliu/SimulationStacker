@@ -1,0 +1,84 @@
+# Mass-weighted galaxy samples at z ~ 0.26 (TNG300-1 snapshot 80, z = 0.261; FLAMINGO snapshot 71,
+# z = 0.30, the nearest FLAMINGO output to the BGS mean redshift):
+# do the galaxy-field coefficients r_gX(k), the stochasticity and C move
+# towards 1 when the galaxies are weighted by M*^(2/3), by M*^(2/3) + M_min^(2/3)
+# or by their host halo mass?  The simulation counterpart of the ThumbStack
+# stellar-mass-weighted kSZ stacks (ThumbStack_kSZ docs/mstar_weighted_ksz.md).
+# Predictions: docs/cross_corr/predictions/2026-11-21_mstar_weighted.md.
+#
+# The 'stack' and 'simulations' blocks are copied verbatim from round3a_z026.yaml,
+# so the fields and the unweighted SHAM samples are Round 3A's and the
+# regression check against round two still applies to 'fid'.  Outputs go to
+# their own folder; no Round 3A file is overwritten.
+#
+# Run from scripts/ (see cross_corr/runINT_mstar_weighted.sh):
+#   python cross_corr/make_ck_spectra.py -p configs/cross_corr/mstar_weighted_z026.yaml
+
+stack:
+  redshift: 0.26
+  projections: ['yz']
+  min_radius: 1.0
+  max_radius: 6.0
+  num_radii: 9
+  extend_max_radius: 10.0
+  dr_arcmin: 0.75
+  upsilon_r0: [1.0, 2.0]
+  ytransform_rmax: [4.0, 5.0, 6.0, 9.0]
+  n_jk_side: 4
+  load_field: true
+  save_field: false
+  particle_type_e: 'ionized_gas'
+  particle_type_b: 'baryon'
+  halo_abundance_target: 1.0e-3    # (cMpc/h)^-3, BGS-like (fiducial here)
+  parent_mass_upper: 5.0e14        # Msun/h
+
+round3a:
+  calibration_npz_path: '../data/cross_corr_C/'
+  task9_npz_path: '../data/cross_corr_C/'
+  out_path: '../data/cross_corr_C/mstar_weighted/'
+  # Both number densities are weighted: LRG-like 5e-4 and BGS-like 1e-3.
+  alt_abundance_target: 5.0e-4
+  # The parent-mass halves are already in data/cross_corr_C/round3a/.
+  mass_split: false
+  k_bin_width: 0.02
+  # DoG kernels kept as in Round 3A (the driver needs them; cheap).
+  dog_sigma1_min: 0.5
+  dog_sigma1_max: 5.0
+  dog_n_sigma: 10
+  dog_ratios: [2.0, 1.5]
+  # Weighted copies of these samples: same objects, weights w per galaxy.
+  weighted_samples: ['fid', 'alt']
+  # w = M^power (+ M_min^power, M_min the mean linear M of the objects at or
+  # below the floor_fraction quantile of the sample, as in the data).
+  # mstar = SubhaloMStar (total bound stellar mass, the SHAM ranking mass);
+  # host_mass = the parent FoF GroupMass (the mass of the 5e14 cap and of the
+  # Round 3A lo/hi split), shared by all galaxies of one host.
+  weightings:
+    ms23:    {quantity: 'mstar', power: '2/3'}
+    ms23f10: {quantity: 'mstar', power: '2/3', floor_fraction: 0.10}
+    mh:      {quantity: 'host_mass', power: 1}
+
+plot:
+  fig_path: '../figures/'
+  fig_name: 'mstar_weighted_z026'
+
+simulations:
+  - sim_type: 'IllustrisTNG'
+    sims:
+      - name: 'TNG300-1'
+        snapshot: 80
+        n_pixels: 4822
+  - sim_type: 'FLAMINGO'
+    sims:
+      - name: 'L1_m9'
+        snapshot: 71
+        feedback: 'L1_m9'
+        n_pixels: 14015
+      - name: 'L1_m9'
+        snapshot: 71
+        feedback: 'fgas-8sigma'
+        n_pixels: 14015
+      - name: 'L1_m9'
+        snapshot: 71
+        feedback: 'Jet_fgas-4sigma'
+        n_pixels: 14015

@@ -29,7 +29,7 @@ Conventions shared with ``rprofiles.py`` and the round-two sweep:
 """
 
 from pathlib import Path
-from typing import Dict, Sequence, Tuple
+from typing import Dict, Optional, Sequence, Tuple
 
 import numpy as np
 import scipy.fft
@@ -667,6 +667,63 @@ def split_by_parent_mass(indices: np.ndarray, parent_mass: np.ndarray
     order = np.argsort(parent_mass, kind='stable')
     half = indices.size // 2
     return indices[order[:half]], indices[order[half:]]
+
+
+def galaxy_weights(mass: np.ndarray, power: float,
+                   floor_fraction: Optional[float] = None) -> Tuple[np.ndarray, float]:
+    """Per-galaxy weights ``w = M^p``, optionally ``M^p + M_min^p``.
+
+    The simulation counterpart of the stellar-mass weights of the ThumbStack
+    kSZ stacks (``docs/mstar_weighted_ksz.md`` there).  ``M_min`` is the mean
+    linear mass of the objects at or below the ``floor_fraction`` quantile of
+    this sample, as ``checks/mstarweight_floor_values.py`` defines it for the
+    data.  The weights are scaled to mean 1; the scale cancels in the
+    overdensity, so only the shape matters.
+
+    Args:
+        mass (np.ndarray): Linear mass per galaxy (stellar or host), any
+            units; must be positive.
+        power (float): Exponent ``p``.
+        floor_fraction (float, optional): Quantile defining ``M_min``; None
+            for no floor.  Defaults to None.
+
+    Returns:
+        tuple: ``(weights, m_min)``, with ``m_min`` NaN without a floor.
+
+    Raises:
+        ValueError: If any mass is not positive and finite, or the fraction
+            is outside (0, 1).
+    """
+    mass = np.asarray(mass, dtype=np.float64)
+    if mass.size == 0 or not np.all(np.isfinite(mass) & (mass > 0)):
+        raise ValueError('Weights need positive, finite masses.')
+    w = mass ** float(power)
+    m_min = np.nan
+    if floor_fraction is not None:
+        q = float(floor_fraction)
+        if not 0.0 < q < 1.0:
+            raise ValueError(f'floor_fraction must be in (0, 1), got {q!r}.')
+        m_min = float(np.mean(mass[mass <= np.quantile(mass, q)]))
+        w = w + m_min ** float(power)
+    return w / w.mean(), m_min
+
+
+def effective_number(weights: np.ndarray) -> float:
+    """Effective number of a weighted point sample, ``(sum w)^2 / sum w^2``.
+
+    For a deposit ``n_w(x) = sum_i w_i delta_D(x - x_i)`` the Poisson level
+    of ``delta_w = n_w / <n_w> - 1`` is ``area / N_eff``, and the self-pair
+    term of a filtered auto is ``K(0) / nbar_eff`` with
+    ``nbar_eff = N_eff / n_pixels^2``.  Unit weights give ``N_eff = N``.
+
+    Args:
+        weights (np.ndarray): Per-object weights.
+
+    Returns:
+        float: ``N_eff``.
+    """
+    w = np.asarray(weights, dtype=np.float64)
+    return float(w.sum() ** 2 / np.sum(w * w))
 
 
 # ---------------------------------------------------------------------------

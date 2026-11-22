@@ -16,6 +16,8 @@ The programme measures $x = P_{bm}/P_{mm}$, the baryon–matter cross-correlatio
 
 | document | authoritative for | superseded on | status |
 |---|---|---|---|
+| `records/mstar_weighted_record.md` | the mass-weighted galaxy samples ($M_*^{2/3}$, with a floor, host mass): $r^{\rm raw}_{gX}(k)$, stochasticity, $C(k)$, $C_{\mathcal F}=W_{\mathcal F}M_{\mathcal F}$; predictions scored (2026-11-21) | nothing | **current, append-only** |
+| `predictions/2026-11-21_mstar_weighted.md` | the mass-weighted predictions, as written before the run | nothing (scored in `records/mstar_weighted_record.md` §4) | frozen |
 | `records/frb_dm_xi_record.md` | the simulated FRB DM–galaxy cross-correlation (McCarty et al. Figure 5): checks, results, predictions scored (2026-10-20) | nothing | **current, append-only** |
 | `predictions/2026-10-20_frb_dm_xi.md` | the FRB DM–galaxy predictions, as written before the run | nothing (scored in `records/frb_dm_xi_record.md` §5) | frozen |
 | `records/round3a_record.md` | every Round 3A number: $C(k)$, the split $C_{\mathcal F} = W_{\mathcal F}M_{\mathcal F}$, the DoG kernel, the back-reaction and the true suppression at $z\approx0.5$, O-03/04/05/06/09/10; the Round 3A predictions scored | nothing | **current, append-only** |
@@ -65,6 +67,8 @@ When two documents disagree, the later row in this table wins. When a record and
 - $\Delta\Sigma$ log-slope $-1.3$ ($z\approx0.5$) and $-1.2$ ($z\approx0.26$), not $-2$; $\Upsilon(1')$ keeps 50–83 per cent of the amplitude. A $C(x)$ line through the FLAMINGO variants does not predict TNG300-1, so the feedback prior (D-14) stands.
 
 **Runs:** TNG300-1; FLAMINGO L1_m9 fiducial, fgas$-8\sigma$, Jet_fgas$-4\sigma$. Two code families only. SIMBA and Illustris-1 dropped (too few SHAM galaxies).
+
+**Mass-weighted galaxies (2026-11-21, `records/mstar_weighted_record.md`; choices in D-23):** weighting the SHAM galaxies by $M_*^{2/3}$, as in the ThumbStack kSZ stacks, raises $r^{\rm raw}_{gm}$ (shot noise included) over $\Delta\Sigma(1')$'s range from 0.67–0.71 to 0.79–0.84, and lowers the median $|C(k)-1|$ from 0.05–0.12 to 0.01–0.06 and $C_{\mathcal F}(\Delta\Sigma,1')$ from 1.11–1.25 to 1.05–1.13, through $M_{\mathcal F}$ only, in all eight run–snapshot cells. The feedback ordering of $C_{\mathcal F}$ survives. Host-mass weighting with each galaxy carrying its host's full mass is cluster-dominated and lowers $r^{\rm raw}$. One pre-registered closure clause failed marginally; whether to accept is open (record §2, §6).
 
 **Side task, outside the gates (2026-10-20):** the simulated FRB DM–galaxy cross-correlation of McCarty et al. Figure 5, on the same four runs at $z\approx0.3$; numbers and the scored predictions in `records/frb_dm_xi_record.md`, choices in `decisions.md` D-22.
 
@@ -126,6 +130,10 @@ Violating any of these has already cost a round. Each is justified in the formal
 | `data/r_profiles/*.npz` | round-one amplitudes, frozen at `dba0a68`; plus the $z\approx0.75$ and $z\approx1.0$ files (2026-09-30), outside the frozen set |
 | `data/cross_corr_C/` | round-two outputs; `round3a/` holds Round 3A's |
 | `scripts/cross_corr/make_frb_dm_xi.py`, `runINT_frb_dm_xi.sh`; `scripts/configs/cross_corr/frb_dm_xi_z03.yaml` | the simulated FRB DM–galaxy cross-correlation (log-bin annulus means of $\delta_e$ and $\delta_m$ around SHAM galaxies, in pc cm$^{-3}$) and its figure; `--check-against` runs the regression against `data/r_profiles/` |
+| `make_ck_spectra.py` with `round3a.weightings`; `scripts/configs/cross_corr/mstar_weighted_z05.yaml`, `mstar_weighted_z026.yaml`; `runINT_mstar_weighted.sh` | the mass-weighted galaxy samples (weights from `round3a_lib.galaxy_weights`, shot noise from `N_eff`) |
+| `scripts/cross_corr/mstar_weighted_analysis.py` | their acceptance checks, statistics, figures and scored predictions (login node) |
+| `tests/test_mstar_weighted.py` | the weights, the weighted Poisson and self-pair terms, the sample wiring |
+| `data/cross_corr_C/mstar_weighted/` | their spectra and the analysis output |
 | `tests/test_frb_dm_xi.py` | its tests: painted rings, wiring against `compute_Y_matrix`, DM unit chains |
 | `data/frb_dm_xi/*.npz` | its outputs, one per run |
 
@@ -144,11 +152,13 @@ docs/cross_corr/
   predictions/
     2026-09-27_round3a.md                dated predictions, written before Round 3A ran
     2026-10-20_frb_dm_xi.md              dated predictions, written before the FRB DM run
+    2026-11-21_mstar_weighted.md         dated predictions, written before the mass-weighted run
   records/
     tasks_1_to_4_record.md               append-only, ground truth for round one
     tasks_7_to_10_record.md              append-only, ground truth for round two
     round3a_record.md                    append-only, ground truth for Round 3A
     frb_dm_xi_record.md                  append-only, the FRB DM–galaxy simulation
+    mstar_weighted_record.md             append-only, the mass-weighted galaxy samples
     r_profiles_implementation_plan.md    append-only, Task 1 build log and U1–U7
   archive/
     cross_correlation_notes.md               v0.1, superseded 2026-09

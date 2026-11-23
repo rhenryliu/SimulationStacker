@@ -16,6 +16,7 @@ The programme measures $x = P_{bm}/P_{mm}$, the baryon–matter cross-correlatio
 
 | document | authoritative for | superseded on | status |
 |---|---|---|---|
+| `../mstar_weighting/README.md` | a human-readable explainer of the stellar-mass weighting, data and simulations together: derivations, figures, literature, open items (2026-11-23) | nothing; numbers are cited from the record | explainer, not a record |
 | `records/mstar_weighted_record.md` | the mass-weighted galaxy samples ($M_*^{2/3}$, with a floor, host mass): $r^{\rm raw}_{gX}(k)$, stochasticity, $C(k)$, $C_{\mathcal F}=W_{\mathcal F}M_{\mathcal F}$; predictions scored (2026-11-21) | nothing | **current, append-only** |
 | `predictions/2026-11-21_mstar_weighted.md` | the mass-weighted predictions, as written before the run | nothing (scored in `records/mstar_weighted_record.md` §4) | frozen |
 | `records/frb_dm_xi_record.md` | the simulated FRB DM–galaxy cross-correlation (McCarty et al. Figure 5): checks, results, predictions scored (2026-10-20) | nothing | **current, append-only** |

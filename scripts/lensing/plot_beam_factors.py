@@ -315,18 +315,21 @@ def main(config_z05: str, config_z026: str, fig_name: Optional[str] = None,
                     sim_z = sim.get('redshift', redshift)
                     if sim_type_name == 'IllustrisTNG':
                         stacker   = SimulationStacker(sim['name'], sim['snapshot'],
-                                                      z=sim_z, simType=sim_type_name)
+                                                      z=sim_z, simType=sim_type_name,
+                                                      ea_correction=sim.get('ea_correction', False))
                         sim_label = sim['name']
                     elif sim_type_name == 'SIMBA':
                         stacker   = SimulationStacker(sim['name'], sim['snapshot'],
                                                       z=sim_z, simType=sim_type_name,
-                                                      feedback=sim['feedback'])
+                                                      feedback=sim['feedback'],
+                                                      ea_correction=sim.get('ea_correction', False))
                         # sim_label = f"{sim['name']}_{sim['feedback']}"
                         sim_label = f"SIMBA-100"
                     elif sim_type_name == 'FLAMINGO':
                         stacker   = SimulationStacker(sim['name'], sim['snapshot'],
                                                       z=sim_z, simType=sim_type_name,
-                                                      feedback=sim['feedback'])
+                                                      feedback=sim['feedback'],
+                                                      ea_correction=sim.get('ea_correction', False))
                         sim_label = f"FLAMINGO {sim['feedback']}".replace('_', '-')
                     else:
                         raise ValueError(f"Unknown sim type: {sim_type_name!r}")

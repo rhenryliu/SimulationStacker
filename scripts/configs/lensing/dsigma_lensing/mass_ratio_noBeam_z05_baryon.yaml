@@ -58,6 +58,7 @@ simulations:
       - name: 'm100n1024'
         snapshot: 125
         feedback: 's50'
+        ea_correction: true  # EA as n_e/n_H = min(EA/(GrackleHI+GrackleHII), 1+2y); '_eacorr' caches (docs/unbound_gas/simba_electron_abundance_report.md)
   - sim_type: 'IllustrisTNG'
     sims:
       - name: 'TNG300-1'

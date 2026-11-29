@@ -196,7 +196,8 @@ def _resolve_stacker(sim_type_name: str, sim: dict, redshift: float,
 
     if sim_type_name == 'IllustrisTNG':
         stacker   = SimulationStacker(sim['name'], sim['snapshot'],
-                                      z=z, simType=sim_type_name)
+                                      z=z, simType=sim_type_name,
+                                      ea_correction=sim.get('ea_correction', False))
         sim_label = sim['name']
         try:
             omega_b = stacker.header['OmegaBaryon']
@@ -209,7 +210,8 @@ def _resolve_stacker(sim_type_name: str, sim: dict, redshift: float,
     elif sim_type_name == 'SIMBA':
         stacker   = SimulationStacker(sim['name'], sim['snapshot'],
                                       z=z, simType=sim_type_name,
-                                      feedback=sim['feedback'])
+                                      feedback=sim['feedback'],
+                                      ea_correction=sim.get('ea_correction', False))
         sim_label = f"SIMBA-100"
         try:
             omega_b = stacker.header['OmegaBaryon']
@@ -222,7 +224,8 @@ def _resolve_stacker(sim_type_name: str, sim: dict, redshift: float,
     elif sim_type_name == 'FLAMINGO':
         stacker   = SimulationStacker(sim['name'], sim['snapshot'],
                                       z=z, simType=sim_type_name,
-                                      feedback=sim['feedback'])
+                                      feedback=sim['feedback'],
+                                      ea_correction=sim.get('ea_correction', False))
         # '-' instead of '_' so labels render under usetex
         sim_label = f"FLAMINGO {sim['feedback']}".replace('_', '-')
         try:

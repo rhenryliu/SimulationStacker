@@ -491,7 +491,7 @@ def collect_particles(stacker, variants, halos, mass_min, max_chunks=None,
     sfr_key = 'StarFormationRates' if st.simType == 'FLAMINGO' else 'StarFormationRate'
     keys = {'Stars': ['Coordinates', 'Masses'] + (['GFM_StellarFormationTime']
                                                    if st.simType == 'IllustrisTNG' else []),
-            'gas': ['Coordinates'] + ionized_gas_keys(st.simType) + [sfr_key],
+            'gas': ['Coordinates'] + ionized_gas_keys(st.simType, getattr(st, 'ea_correction', False)) + [sfr_key],
             'BH': ['Coordinates', 'Masses']}
     read_types = ('Stars', 'gas', 'BH') if baryons else ('Stars', 'gas')
     kept_types = read_types + ('Winds',) if baryons else read_types

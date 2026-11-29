@@ -40,6 +40,30 @@ def resolve_data_root(sim_root=None):
     return root
 
 
+# Particle types whose products are built from the gas ElectronAbundance, and
+# the tag their cache names carry when the SIMBA EA correction is on
+# (SimulationStacker(ea_correction=True); mapMaker.simba_electron_abundance).
+EA_DEPENDENT_PTYPES = ('ionized_gas', 'neutral_gas', 'tau', 'kSZ', 'tSZ', 'tau_DM')
+EA_CORRECTION_TAG = '_eacorr'
+
+
+def cache_p_type(p_type: str, ea_correction: bool = False) -> str:
+    """Particle-type label used in cache file names and in-memory cache keys.
+
+    Args:
+        p_type: Particle type, e.g. 'ionized_gas', 'tau', 'total'.
+        ea_correction: Whether the product was built with the SIMBA
+            ElectronAbundance correction.
+
+    Returns:
+        ``p_type + '_eacorr'`` for an EA-dependent type with the correction on;
+        ``p_type`` unchanged otherwise.
+    """
+    if ea_correction and p_type in EA_DEPENDENT_PTYPES:
+        return p_type + EA_CORRECTION_TAG
+    return p_type
+
+
 def _require_il():
     """Return the illustris_python module or raise a clear ImportError.
 
@@ -750,7 +774,7 @@ def load_halo_stellar_masses(sim_path, snapshot, sim_type, sim_name=None, header
 
 def _get_data_filepath(sim_type, sim_name, snapshot, feedback, p_type, n_pixels,
                        projection='xy', data_type='field', dim='2D',
-                       mask=False, maskRad=2.0, base_path=None):
+                       mask=False, maskRad=2.0, base_path=None, ea_correction=False):
     """Generate the file path for saving/loading data.
 
     Args:
@@ -766,11 +790,15 @@ def _get_data_filepath(sim_type, sim_name, snapshot, feedback, p_type, n_pixels,
         mask (bool): Whether to apply halo masking.
         maskRad (float): Radius for masking in units of R200c.
         base_path (str): Base path to the directory.
+        ea_correction (bool): Product built with the SIMBA ElectronAbundance
+            correction; EA-dependent types get '_eacorr' after p_type (see
+            :func:`cache_p_type`). Defaults to False (name unchanged).
 
     Returns:
         Path: Full file path for the data file.
     """
     base_path = resolve_data_root(base_path)
+    p_type = cache_p_type(p_type, ea_correction)
 
     if dim == '3D' and data_type == 'map':
         raise ValueError("3D maps are not supported. Please use 'field' for 3D data.")
@@ -806,7 +834,7 @@ def _get_data_filepath(sim_type, sim_name, snapshot, feedback, p_type, n_pixels,
 def load_data(sim_type, sim_name, snapshot, feedback, p_type, n_pixels,
               projection='xy', data_type='field', dim='2D',
               mask=False, maskRad=2.0,
-              base_path=None):
+              base_path=None, ea_correction=False):
     """Load a precomputed field or map from file.
 
     Args:
@@ -822,12 +850,15 @@ def load_data(sim_type, sim_name, snapshot, feedback, p_type, n_pixels,
         mask (bool): Whether to apply halo masking.
         maskRad (float): Radius for masking in units of R200c.
         base_path (str): Base path to the directory containing data.
+        ea_correction (bool): Load the SIMBA EA-corrected product (see
+            :func:`_get_data_filepath`). Defaults to False.
 
     Returns:
         np.ndarray: 2D numpy array of the field or map.
     """
     filepath = _get_data_filepath(sim_type, sim_name, snapshot, feedback, p_type, n_pixels,
-                                   projection, data_type, dim, mask, maskRad, base_path)
+                                   projection, data_type, dim, mask, maskRad, base_path,
+                                   ea_correction=ea_correction)
     
     try:
         data = np.load(filepath)
@@ -840,7 +871,7 @@ def load_data(sim_type, sim_name, snapshot, feedback, p_type, n_pixels,
 def save_data(data, sim_type, sim_name, snapshot, feedback, p_type, n_pixels, 
               projection='xy', data_type='field', dim='2D',
               mask=False, maskRad=2.0,
-              base_path=None, mkdir=True):
+              base_path=None, mkdir=True, ea_correction=False):
     """Save a field or map to file.
 
     Args:
@@ -858,11 +889,14 @@ def save_data(data, sim_type, sim_name, snapshot, feedback, p_type, n_pixels,
         maskRad (float): Radius for masking in units of R200c.
         base_path (str): Base path to the directory for saving data.
         mkdir (bool): Whether to create the directory if it doesn't exist.
+        ea_correction (bool): Save as the SIMBA EA-corrected product (see
+            :func:`_get_data_filepath`). Defaults to False.
     Returns:
         None
     """
     filepath = _get_data_filepath(sim_type, sim_name, snapshot, feedback, p_type, n_pixels,
-                                   projection, data_type, dim, mask, maskRad, base_path)
+                                   projection, data_type, dim, mask, maskRad, base_path,
+                                   ea_correction=ea_correction)
     
     if mkdir:
         filepath.parent.mkdir(parents=True, exist_ok=True)

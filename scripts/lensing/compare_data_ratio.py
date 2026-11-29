@@ -248,7 +248,8 @@ def main(path2config: str, verbose: bool = True) -> None:
 
             # ---- Instantiate the stacker and resolve Omega_b ----
             if sim_type_name == 'IllustrisTNG':
-                stacker   = SimulationStacker(sim_name, snapshot, z=sim_z, simType=sim_type_name)
+                stacker   = SimulationStacker(sim_name, snapshot, z=sim_z, simType=sim_type_name,
+                                              ea_correction=sim.get('ea_correction', False))
                 sim_label = sim_name
                 try:
                     omega_b = stacker.header['OmegaBaryon']
@@ -264,7 +265,8 @@ def main(path2config: str, verbose: bool = True) -> None:
                 # sim_label = f"{sim_name}_{feedback}"
                 sim_label = f"SIMBA-100"
                 stacker   = SimulationStacker(sim_name, snapshot, z=sim_z,
-                                             simType=sim_type_name, feedback=feedback)
+                                             simType=sim_type_name, feedback=feedback,
+                                             ea_correction=sim.get('ea_correction', False))
                 try:
                     omega_b = stacker.header['OmegaBaryon']
                 except KeyError:
@@ -278,7 +280,8 @@ def main(path2config: str, verbose: bool = True) -> None:
                 # '-' instead of '_' so labels render under usetex
                 sim_label = f"FLAMINGO {feedback}".replace('_', '-')
                 stacker   = SimulationStacker(sim_name, snapshot, z=sim_z,
-                                             simType=sim_type_name, feedback=feedback)
+                                             simType=sim_type_name, feedback=feedback,
+                                             ea_correction=sim.get('ea_correction', False))
                 try:
                     omega_b = stacker.header['OmegaBaryon']
                 except KeyError:

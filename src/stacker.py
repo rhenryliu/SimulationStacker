@@ -34,6 +34,7 @@ from utils import fft_smoothed_map, comoving_to_arcmin, bins_from_geomean_monoto
 from halos import halo_ind, select_halos
 from filters import total_mass, delta_sigma, CAP, CAP_ringring, CAP_from_mass, DSigma_from_mass, delta_sigma_mccarthy, delta_sigma_kernel, delta_sigma_ring, upsilon, delta_sigma_lensing_weights, sigma_ring, sigma_lensing_weights
 from loadIO import load_subhalos, snap_path, load_halos, load_subsets, load_subset, load_data, save_data, load_flamingo_header, resolve_data_root
+from loadIO import cache_p_type
 from mapMaker import create_field, create_masked_field
 
 try:
@@ -53,6 +54,10 @@ _Z_MATCH_TOL = 0.02
 
 class SimulationStacker(object):
 
+    # Class-level default so instances made without __init__ (tests) read the
+    # stored ElectronAbundance; __init__ sets the per-instance value.
+    ea_correction = False
+
     def __init__(self, 
                  sim: str, 
                  snapshot: int, 
@@ -60,7 +65,8 @@ class SimulationStacker(object):
                  simType='IllustrisTNG',
                  feedback=None, # Only for SIMBA
                  z=0.0,
-                 sim_root=None):
+                 sim_root=None,
+                 ea_correction=False):
         """Initialize a SimulationStacker for field creation and halo stacking.
 
         Sets up simulation paths, loads the snapshot header, and initializes
@@ -90,12 +96,28 @@ class SimulationStacker(object):
                 historical NERSC default if that is also unset. Set this (or the
                 env var) to run on a machine where the data lives elsewhere.
                 See :func:`loadIO.resolve_data_root`.
+            ea_correction (bool, optional): SIMBA only. Build EA-dependent
+                products (ionized_gas, neutral_gas, tau, kSZ, tSZ) from
+                n_e/n_H = min(EA / (GrackleHI + GrackleHII), 1 + 2y) instead of
+                the stored ElectronAbundance (see
+                :func:`mapMaker.simba_electron_abundance`). Their cache files
+                and in-memory keys carry '_eacorr' after the particle type
+                (:func:`loadIO.cache_p_type`), so corrected and as-read
+                products never mix. Defaults to False (stored EA, unchanged
+                names).
+
+        Raises:
+            ValueError: If ea_correction is set for a simulation other than SIMBA.
 
         Note:
             TODO: Implement automatic snapshot selection from redshift.
         """
 
         self.simType = simType
+        if ea_correction and simType != 'SIMBA':
+            raise ValueError(f"ea_correction applies to SIMBA only (got simType={simType!r} "
+                             f"for {sim}); remove 'ea_correction' from that simulation entry.")
+        self.ea_correction = bool(ea_correction)
         # Resolve the data root once (explicit sim_root -> SIMSTACK_DATA_ROOT env
         # var -> historical NERSC default). It roots both the raw simulation data
         # (self.simPath) and the products cache (self.base_path is threaded in as
@@ -217,7 +239,8 @@ class SimulationStacker(object):
             # TODO: Handle saving and loading of the fields for the masked case.
             save_data(field, self.simType, self.sim, self.snapshot, 
                       self.feedback, pType, nPixels, projection, 'field', 
-                      mask=mask, maskRad=maskRad, base_path=base_path, dim=dim)
+                      mask=mask, maskRad=maskRad, base_path=base_path, dim=dim,
+                      ea_correction=self.ea_correction)
 
         return field
 
@@ -299,7 +322,8 @@ class SimulationStacker(object):
         if save:
             save_data(map_, self.simType, self.sim, self.snapshot, 
                       self.feedback, pType, nPixels, projection, 'map', 
-                      mask=mask, maskRad=maskRad, base_path=base_path)
+                      mask=mask, maskRad=maskRad, base_path=base_path,
+                      ea_correction=self.ea_correction)
 
 
         return map_
@@ -338,7 +362,7 @@ class SimulationStacker(object):
         if z is None:
             z = self.z
 
-        self.maps[(pType, z, projection, pixelSize)] = map_
+        self.maps[(cache_p_type(pType, self.ea_correction), z, projection, pixelSize)] = map_
 
     def setField(self, pType, field_, nPixels=None, projection='xy'):
         """Set a precomputed field for a given particle type.
@@ -353,7 +377,7 @@ class SimulationStacker(object):
         if nPixels is None:
             nPixels = self.nPixels
 
-        self.fields[(pType, nPixels, projection)] = field_
+        self.fields[(cache_p_type(pType, self.ea_correction), nPixels, projection)] = field_
     
 
     def stackMap(self, pType, filterType='cumulative', minRadius=0.5, maxRadius=6.0, numRadii=11,
@@ -416,7 +440,7 @@ class SimulationStacker(object):
                 "masked maps are TSC-deposited with cell i centred at i d.")
 
         # Load or create the map
-        fieldKey = (pType, z, projection, pixelSize, beamSize)
+        fieldKey = (cache_p_type(pType, self.ea_correction), z, projection, pixelSize, beamSize)
         if not (fieldKey in self.maps and self.maps[fieldKey] is not None):
             self.maps[fieldKey] = self.makeMap(pType, z=z, projection=projection, save=save, load=load,
                                                pixelSize=pixelSize, beamSize=beamSize, mask=mask, maskRad=maskRad)
@@ -529,7 +553,7 @@ class SimulationStacker(object):
                 "masked fields are TSC-deposited with cell i centred at i d.")
 
         # Load or create the field
-        fieldKey = (pType, nPixels, projection)
+        fieldKey = (cache_p_type(pType, self.ea_correction), nPixels, projection)
         if not (fieldKey in self.fields and self.fields[fieldKey] is not None):
             self.fields[fieldKey] = self.makeField(pType, nPixels=nPixels, projection=projection,
                                                    save=save, load=load, mask=mask, maskRad=maskRad)
@@ -1103,7 +1127,8 @@ class SimulationStacker(object):
             base_path = self.base_path
         return load_data(self.simType, self.sim, self.snapshot,
                          self.feedback, pType, nPixels, projection, type,
-                         mask=mask, maskRad=maskRad, base_path=base_path, dim=dim)
+                         mask=mask, maskRad=maskRad, base_path=base_path, dim=dim,
+                         ea_correction=self.ea_correction)
 
 
 

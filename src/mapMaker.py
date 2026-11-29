@@ -524,12 +524,15 @@ def make_sz_field(stacker, pType, nPixels=None, projection='xy', dim='2D'):
             dY, b, tau = _flamingo_sz_weights(particles, h, a, pix_area_cm2)
         else:
             # particles = stacker.loadSubset(pType, snapPath=snap, keys=['Coordinates', 'Masses', 'ElectronAbundance', 'InternalEnergy', 'Density', 'Velocities'])
+            sz_keys = ['Coordinates', 'Masses', 'ElectronAbundance', 'InternalEnergy', 'Density', 'Velocities']
+            if _ea_correction_on(stacker):
+                sz_keys += SIMBA_EA_SPECIES_KEYS
             particles = load_subset(stacker.simPath, stacker.snapshot, stacker.simType, pType,
                                     snap_path=snap, header=stacker.header, sim_name=stacker.sim,
-                                    keys=['Coordinates', 'Masses', 'ElectronAbundance', 'InternalEnergy', 'Density', 'Velocities'])
+                                    keys=sz_keys)
 
             Co = particles['Coordinates']
-            EA = particles['ElectronAbundance']
+            EA = electron_abundance(particles, stacker)
             IE = particles['InternalEnergy']
             D = particles['Density']
             M = particles['Masses']
@@ -604,11 +607,89 @@ def make_sz_field(stacker, pType, nPixels=None, projection='xy', dim='2D'):
 
     return field_total
 
-def ionized_gas_keys(sim_type):
+# SIMBA ElectronAbundance correction (SimulationStacker(ea_correction=True)).
+# SIMBA stores EA as n_e/n_H for dust-bearing gas (Grackle species per H
+# nucleus, GrackleHI + GrackleHII = 1) and as Grackle's n_e m_p/rho for
+# dust-free gas (species as mass fractions, GrackleHI + GrackleHII = X_H), so
+# EA / (GrackleHI + GrackleHII) is n_e/n_H in both cases; the cap at the fully
+# ionized primordial value 1 + 2y covers the ~2e-7 of the gas mass whose EA and
+# species come from different code paths.
+# docs/unbound_gas/simba_electron_abundance_report.md.
+SIMBA_EA_X_H = 0.76
+SIMBA_EA_Y_HE_PER_H = (1.0 - SIMBA_EA_X_H) / (4.0 * SIMBA_EA_X_H)  # n_He / n_H
+SIMBA_EA_NE_CAP = 1.0 + 2.0 * SIMBA_EA_Y_HE_PER_H                 # fully ionized n_e / n_H
+SIMBA_EA_SPECIES_KEYS = ['GrackleHI', 'GrackleHII']
+
+
+def simba_electron_abundance(ea: np.ndarray, grackle_hi: np.ndarray,
+                             grackle_hii: np.ndarray) -> np.ndarray:
+    """Return n_e / n_H for SIMBA gas from the stored EA and Grackle H species.
+
+    n_e/n_H = min(EA / (GrackleHI + GrackleHII), 1 + 2y), with
+    y = (1 - X_H) / (4 X_H) and X_H = 0.76, computed in float64.
+
+    Args:
+        ea: Stored ``ElectronAbundance``.
+        grackle_hi: ``GrackleHI`` (mass fraction or per H, matching ``ea``).
+        grackle_hii: ``GrackleHII``.
+
+    Returns:
+        n_e / n_H, capped at 1 + 2y, in the dtype of ``ea``. A zero H sum with
+        EA > 0 gives an infinite ratio, capped at 1 + 2y.
+
+    Raises:
+        ValueError: If the result contains NaN (EA = 0 with a zero H sum, or NaN inputs).
+    """
+    h_sum = grackle_hi.astype(np.float64) + grackle_hii.astype(np.float64)
+    with np.errstate(divide='ignore', invalid='ignore'):
+        ne_nh = np.minimum(ea.astype(np.float64) / h_sum, SIMBA_EA_NE_CAP)
+    n_nan = int(np.count_nonzero(np.isnan(ne_nh)))
+    if n_nan:
+        raise ValueError(f"SIMBA EA correction: {n_nan} of {ne_nh.size} particles give NaN "
+                         "(EA = 0 with GrackleHI + GrackleHII = 0, or NaN inputs).")
+    return ne_nh.astype(ea.dtype)
+
+
+def _ea_correction_on(stacker) -> bool:
+    """Whether the stacker applies the SIMBA ElectronAbundance correction."""
+    return bool(getattr(stacker, 'ea_correction', False))
+
+
+def electron_abundance(particles: dict, stacker) -> np.ndarray:
+    """n_e / n_H of each gas particle as the field builders use it.
+
+    Returns the stored ``ElectronAbundance`` unchanged unless the stacker has
+    ``ea_correction`` on (SIMBA only), in which case it returns
+    :func:`simba_electron_abundance` of it.
+
+    Args:
+        particles (dict): Gas particle fields from ``loadIO.load_subset``; with
+            the correction on they must include ``GrackleHI`` and ``GrackleHII``.
+        stacker (SimulationStacker): Provides ``ea_correction``.
+
+    Returns:
+        np.ndarray: n_e / n_H per particle, in the dtype of the stored EA.
+
+    Raises:
+        ValueError: If the correction is on and the Grackle species were not loaded.
+    """
+    ea = particles['ElectronAbundance']
+    if not _ea_correction_on(stacker):
+        return ea
+    missing = [k for k in SIMBA_EA_SPECIES_KEYS if k not in particles]
+    if missing:
+        raise ValueError(f"ea_correction is on but {missing} were not loaded; "
+                         "pass ionized_gas_keys(sim_type, ea_correction=True) to load_subset.")
+    return simba_electron_abundance(ea, particles['GrackleHI'], particles['GrackleHII'])
+
+
+def ionized_gas_keys(sim_type, ea_correction=False):
     """Gas particle fields needed by :func:`ionized_gas_masses` (besides Coordinates).
 
     Args:
         sim_type (str): 'IllustrisTNG', 'SIMBA' or 'FLAMINGO'.
+        ea_correction (bool, optional): Also load the Grackle H species needed by
+            the SIMBA ElectronAbundance correction. Defaults to False.
 
     Returns:
         list: Dataset names to pass to ``load_subset``.
@@ -617,6 +698,8 @@ def ionized_gas_keys(sim_type):
         # No ElectronAbundance in FLAMINGO; electron counts come from
         # the cooling-table ElectronNumberDensities (cf. make_sz_field)
         return ['Masses', 'Densities', 'ElectronNumberDensities']
+    if ea_correction:
+        return ['Masses', 'ElectronAbundance'] + SIMBA_EA_SPECIES_KEYS
     return ['Masses', 'ElectronAbundance']
 
 def ionized_gas_masses(particles, stacker):
@@ -625,7 +708,9 @@ def ionized_gas_masses(particles, stacker):
     The ionized mass is the gas mass that would carry the particle's free
     electrons if it were fully ionized primordial gas: M_ion = N_e m_p mu_e with
     mu_e = 2 / (1 + X_H) and a fixed X_H = 0.76. For TNG/Illustris/SIMBA the
-    electron count is N_e = x_e X_H M_gas / m_p (x_e = ElectronAbundance), so
+    electron count is N_e = x_e X_H M_gas / m_p (x_e = ElectronAbundance, or its
+    SIMBA correction if the stacker has ``ea_correction`` on; see
+    :func:`electron_abundance`), so
     M_ion = 0.864 x_e M_gas (= M_gas for fully ionized primordial gas). For
     FLAMINGO N_e = n_e V from ElectronNumberDensities, which is zero for
     star-forming particles.
@@ -634,7 +719,8 @@ def ionized_gas_masses(particles, stacker):
         particles (dict): Gas particle fields from ``loadIO.load_subset`` with
             the keys of :func:`ionized_gas_keys` ('Masses' in 1e10 Msun/h).
         stacker (SimulationStacker): Provides the header ('HubbleParam'), the
-            simulation type and the redshift (scale factor for FLAMINGO).
+            simulation type, the redshift (scale factor for FLAMINGO) and
+            ``ea_correction``.
 
     Returns:
         np.ndarray: Ionized-gas mass per particle in Msun/h (float64).
@@ -659,7 +745,7 @@ def ionized_gas_masses(particles, stacker):
         Ne = particles['ElectronNumberDensities'] * V_phys         # electron count
     else:
         Mgas_g = particles['Masses'].astype(np.float64)  * 1e10 * (solar_mass / h) # convert to grams
-        xe = particles['ElectronAbundance']
+        xe = electron_abundance(particles, stacker)
         Ne = xe * X_H * Mgas_g / m_p # dimensionless count of electrons
 
     Mion_e_g = Ne * m_p * mu_e # grams of ionized gas
@@ -732,7 +818,7 @@ def make_mass_field(stacker, pType, nPixels=None, projection='xy', dim='2D'):
     for i, snap in enumerate(snaps):
         # particles = stacker.loadSubset(pType, snapPath=snap)
         if use_ionized_gas:
-            keys = ['Coordinates'] + ionized_gas_keys(stacker.simType)
+            keys = ['Coordinates'] + ionized_gas_keys(stacker.simType, _ea_correction_on(stacker))
         else:
             keys = ['Coordinates', 'Masses']
 
@@ -866,7 +952,8 @@ def create_masked_field(stacker, pType, nPixels, halo_cat, projection='xy',
     if load3D:
         try:
             field_3D = load_data(stacker.simType, stacker.sim, stacker.snapshot, stacker.feedback,
-                                 pType, nPixels, projection, data_type='field', dim='3D', base_path=base_path)
+                                 pType, nPixels, projection, data_type='field', dim='3D', base_path=base_path,
+                                 ea_correction=_ea_correction_on(stacker))
             save3D = False # No need to save if we loaded
             print('Loaded 3D field successfully.')
         except ValueError as e:
@@ -879,7 +966,8 @@ def create_masked_field(stacker, pType, nPixels, halo_cat, projection='xy',
 
     if save3D:
         save_data(field_3D, stacker.simType, stacker.sim, stacker.snapshot, stacker.feedback,
-                   pType, nPixels, projection, data_type='field', dim='3D', base_path=base_path)
+                   pType, nPixels, projection, data_type='field', dim='3D', base_path=base_path,
+                   ea_correction=_ea_correction_on(stacker))
 
     # sz_types = ['tSZ', 'kSZ', 'tau']
     

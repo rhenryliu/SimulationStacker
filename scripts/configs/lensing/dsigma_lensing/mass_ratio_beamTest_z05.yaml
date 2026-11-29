@@ -45,7 +45,7 @@ stack:
 # configs) and restack if the file is missing or was made with different
 # stack/simulations settings than above.
 beam_factor:
-  npz_path: '../data/beam_factors/beam_factor_DSigma_lensing_stamp0.25_z0.5.npz'
+  npz_path: '../data/beam_factors/beam_factor_DSigma_lensing_stamp0.25_simbaEAcorr_z0.5.npz'  # SIMBA EA-corrected; the as-read file (no 'simbaEAcorr') is kept unchanged
   load_beam_factor: false  # plot_beam_factors.py only: read npz instead of stacking
   save_beam_factor: true   # plot_beam_factors.py only: write npz after stacking
 
@@ -83,6 +83,7 @@ simulations:
       - name: 'm100n1024'
         snapshot: 125
         feedback: 's50'
+        ea_correction: true  # EA as n_e/n_H = min(EA/(GrackleHI+GrackleHII), 1+2y); '_eacorr' caches (docs/unbound_gas/simba_electron_abundance_report.md)
   - sim_type: 'IllustrisTNG'
     sims:
       # - name: 'TNG100-1'

@@ -175,7 +175,8 @@ def make_stacker(sim: dict, redshift: float):
     elif sim_type == 'SIMBA':
         feedback = sim['feedback']
         stacker = SimulationStacker(sim_name, snapshot, z=redshift,
-                                    simType=sim_type, feedback=feedback)
+                                    simType=sim_type, feedback=feedback,
+                                    ea_correction=sim.get('ea_correction', False))
         OmegaBaryon = 0.048  # Standard value for SIMBA runs
         # sim_label = f"{sim_name}_{feedback}"
         sim_label = "SIMBA-100"
@@ -410,7 +411,8 @@ def run_2d_stacking(stacker, cosmo, OmegaBaryon, baryon_types, pType2,
                     ax, colours, forward_arcmin, inverse_arcmin,
                     halo_mass_avg=10**13.22, halo_mass_upper=5e14,
                     pixelSize=0.5, beamSize=1.6, derive_neutral_gas=True,
-                    sim_label='', verbose=True, store=None):
+                    sim_label='', verbose=True, store=None,
+                    radii_arcmin=None, lens_edge0=None):
     """Stack 2-D projected maps and plot the resulting baryon-fraction profile.
 
     The stacking radii are expressed in arcmin (converted from the comoving kpc/h
@@ -452,13 +454,26 @@ def run_2d_stacking(stacker, cosmo, OmegaBaryon, baryon_types, pType2,
                                   Default True.
     sim_label   : str           — identifies the panel in warnings.
     verbose     : bool
+    radii_arcmin : sequence or None — fixed arcmin grid ``[start, stop, step]``
+                                  replacing the converted comoving range (e.g. the
+                                  data's lensing bins continued outwards).  Default None.
+    lens_edge0  : float or None — inner edge of the first 'DSigma_lensing' bin
+                                  [arcmin] (stackMap's ``lensEdge0``).  Default None.
     """
     if not baryon_types:
         raise ValueError("baryon_types must contain at least one component.")
 
-    # Convert stacking radii from comoving kpc/h → arcmin using the sim cosmology
-    minRadius_arcmin = inverse_arcmin(minRadius)
-    maxRadius_arcmin = inverse_arcmin(maxRadius)
+    if radii_arcmin is not None:
+        start, stop, step = (float(v) for v in radii_arcmin)
+        nRadii = int(round((stop - start) / step)) + 1
+        if abs((stop - start) / step - (nRadii - 1)) > 1e-9:
+            raise ValueError(f'radii_arcmin {radii_arcmin}: stop is not on the start + k * step grid')
+        minRadius_arcmin, maxRadius_arcmin = start, start + (nRadii - 1) * step
+    else:
+        # Convert stacking radii from comoving kpc/h → arcmin using the sim cosmology
+        minRadius_arcmin = inverse_arcmin(minRadius)
+        maxRadius_arcmin = inverse_arcmin(maxRadius)
+    extra = {'lensEdge0': lens_edge0} if lens_edge0 is not None else {}
 
     stack_types = resolve_stack_types(baryon_types, derive_neutral_gas)
 
@@ -474,7 +489,7 @@ def run_2d_stacking(stacker, cosmo, OmegaBaryon, baryon_types, pType2,
         save=saveField, load=loadField, radDistance=radDistance,
         projection=projection,
         pixelSize=pixelSize, beamSize=beamSize,
-        halo_mass_avg=halo_mass_avg, halo_mass_upper=halo_mass_upper,
+        halo_mass_avg=halo_mass_avg, halo_mass_upper=halo_mass_upper, **extra,
     )
 
     # Stack each particle-type map (numerators)
@@ -489,7 +504,7 @@ def run_2d_stacking(stacker, cosmo, OmegaBaryon, baryon_types, pType2,
             save=saveField, load=loadField, radDistance=radDistance,
             projection=projection,
             pixelSize=pixelSize, beamSize=beamSize,
-            halo_mass_avg=halo_mass_avg, halo_mass_upper=halo_mass_upper,
+            halo_mass_avg=halo_mass_avg, halo_mass_upper=halo_mass_upper, **extra,
         )
         if verbose:
             print(f"    done in {time.time()-t1:.1f}s")
@@ -629,6 +644,10 @@ def main(path2config: str, verbose: bool = True):
     minRadius   = stack_config.get('min_radius', 200.0)  # comoving kpc/h
     maxRadius   = stack_config.get('max_radius', 6000.0)
     nRadii      = stack_config.get('num_radii', 15)
+    # Optional fixed arcmin grid [start, stop, step] for the 2D panels and the
+    # inner edge of the first 'DSigma_lensing' bin; unset: the comoving range above.
+    radii_arcmin_2d = stack_config.get('radii_arcmin_2d')
+    lens_edge0_2d   = stack_config.get('lens_edge0_2d')
     nPixels     = stack_config.get('n_pixels', 1000)     # pixels per side for 3-D fields
 
     # Cast to float: PyYAML parses unsigned-exponent literals (e.g. '5.0e14')
@@ -779,6 +798,8 @@ def main(path2config: str, verbose: bool = True):
             sim_label=sim_label,
             verbose=verbose,
             store=store_2d,
+            radii_arcmin=radii_arcmin_2d,
+            lens_edge0=lens_edge0_2d,
         )
         for k, v in store_2d.items():
             profiles_out[f'{sim_key}/2D_{k}'] = v

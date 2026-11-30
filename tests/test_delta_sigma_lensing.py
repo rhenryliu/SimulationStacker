@@ -182,6 +182,34 @@ def test_stack_on_array_rejects_degenerate_radius_grid():
                              radDistanceUnits='kpc/h', halo_mask=np.arange(9))
 
 
+def test_lens_edge0_extends_the_data_bins():
+    """The nine data bins continued at the same spacing to 10.375 arcmin, with the first edge
+    pinned (lensEdge0): the first nine bins, and so their profiles, are those of the nine-bin
+    grid, and the added bins match the exact Gaussian bin averages."""
+    s_obj, array, s = _stacker_on_gaussians('arcmin')
+    kw = dict(filterType='DSigma_lensing', minRadius=1.0, projection='yz', radDistance=1.0,
+              radDistanceUnits='arcmin', halo_mask=np.arange(9))
+    _, prof9 = s_obj.stack_on_array(array, maxRadius=6.0, numRadii=9, **kw)
+    _, prof16 = s_obj.stack_on_array(array, maxRadius=10.375, numRadii=16,
+                                     lensEdge0=EDGES[0], **kw)
+    np.testing.assert_allclose(prof16[:9], prof9, rtol=1e-10, atol=0)
+    edges16 = bins_from_geomean_monotonic(np.linspace(1.0, 10.375, 16), bins0=EDGES[0])[0]
+    np.testing.assert_allclose(edges16[:10], EDGES, rtol=1e-12)
+    exact = np.array([exact_bin_average(a, b, s) for a, b in zip(edges16[9:-1], edges16[10:])])
+    # Far bins of a FWHM 2.5 Gaussian hold little mass; compare against the inner bin's scale.
+    assert np.max(np.abs(prof16[9:] - exact[:, None])) < 1e-3 * np.max(np.abs(prof9))
+
+
+def test_lens_edge0_rejects_other_filters_and_bad_edges():
+    s_obj, array, _ = _stacker_on_gaussians('arcmin')
+    kw = dict(minRadius=1.0, maxRadius=6.0, numRadii=9, projection='yz', radDistance=1.0,
+              radDistanceUnits='arcmin', halo_mask=np.arange(9))
+    with pytest.raises(ValueError):
+        s_obj.stack_on_array(array, filterType='DSigma', lensEdge0=EDGES[0], **kw)
+    with pytest.raises(ValueError):   # outside the interval that keeps the edges increasing
+        s_obj.stack_on_array(array, filterType='DSigma_lensing', lensEdge0=0.95, **kw)
+
+
 # ---------------------------------------------------------------------------
 # 'Sigma_lensing': the area-weighted mean of Σ over each lensing bin. For a unit-mass
 # Gaussian, M(<R) = 1 - exp(-R^2 / 2 s^2), so

@@ -33,6 +33,11 @@ density and where it came from (``density_source``: 'fit' or 'fixed'), and the
 stacking script checks it. Beam-convolved maps (tests) are only written to
 ``--out-dir``, never to the cache.
 
+SIMBA with ``--ea-correction``: the ionized gas comes from the corrected
+electron abundances (SimulationStacker(ea_correction=True)); the maps go to the
+'_eacorr' paths and their record says so, and the keep-all check compares with
+the cached corrected field.
+
 Keep-all check: with ``--keep-all`` and a complete pass, a keep-all map that
 differs from the cached unmasked map by more than 1e-10 (relative) stops the
 script with exit code 1 before anything is saved.
@@ -121,6 +126,8 @@ def main() -> None:
                     help='read only the first chunks, for timing; saves nothing')
     ap.add_argument('--dry-run', action='store_true', help='build in memory, save nothing')
     ap.add_argument('--overwrite', action='store_true')
+    ap.add_argument('--ea-correction', action='store_true',
+                    help="SIMBA only: corrected electron abundances, '_eacorr' paths")
     args = ap.parse_args()
     if args.beam > 0 and args.out_dir is None and not args.dry_run:
         ap.error('beam-convolved maps are test products: give --out-dir or --dry-run')
@@ -130,7 +137,7 @@ def main() -> None:
 
     t0 = time.time()
     st = SimulationStacker(args.name, args.snapshot, z=args.z, simType=args.sim_type,
-                           feedback=args.feedback)
+                           feedback=args.feedback, ea_correction=args.ea_correction)
     if args.density is not None:
         density, density_source, fit_files = args.density, 'fixed', []
     else:
@@ -151,11 +158,12 @@ def main() -> None:
             tag = 'all' if mask_rad is None else f'masked{mask_rad:g}'
             stem = _get_data_filepath(args.sim_type, args.name, args.snapshot, args.feedback,
                                       'ionized_gas', n_pix, args.projection, 'field', '2D',
-                                      False, 2.0, st.base_path).stem
+                                      False, 2.0, st.base_path,
+                                      ea_correction=st.ea_correction).stem
             return Path(args.out_dir) / f'{stem}_px{args.pixel_size:g}_beam{args.beam:g}_{tag}.npy'
         return _get_data_filepath(args.sim_type, args.name, args.snapshot, args.feedback,
                                   'ionized_gas', n_pix, args.projection, 'field', '2D',
-                                  True, mask_rad, st.base_path)
+                                  True, mask_rad, st.base_path, ea_correction=st.ea_correction)
 
     radii = [r for r in args.radii
              if args.overwrite or not save or not _done(out_path(r), density)]
@@ -184,7 +192,7 @@ def main() -> None:
     chunks = _chunks(st)
     if args.max_chunks is not None:
         chunks = chunks[:args.max_chunks]
-    keys = ['Coordinates'] + ionized_gas_keys(st.simType)
+    keys = ['Coordinates'] + ionized_gas_keys(st.simType, st.ea_correction)
     n_part = 0
     for ic, (_, path) in enumerate(chunks):
         part = load_subset(st.simPath, st.snapshot, st.simType, 'gas', snap_path=path,
@@ -220,7 +228,7 @@ def main() -> None:
         ref_path = _get_data_filepath(args.sim_type, args.name, args.snapshot, args.feedback,
                                       'ionized_gas', n_pix, args.projection,
                                       'map' if args.beam > 0 else 'field', '2D', False, 2.0,
-                                      st.base_path)
+                                      st.base_path, ea_correction=st.ea_correction)
         if ref_path.exists():
             ref = np.load(ref_path)
             d_sum = maps[None].sum() / ref.sum() - 1
@@ -255,7 +263,7 @@ def main() -> None:
                         centre='loader GroupPos (CAESAR pos for SIMBA)', ptype='ionized_gas',
                         projection=args.projection, pixel_size=args.pixel_size, beam=args.beam,
                         z=args.z, n_pixels=n_pix, halo_mass_upper=args.halo_mass_upper,
-                        n_gas_particles=n_part,
+                        n_gas_particles=n_part, ea_correction=st.ea_correction,
                         written=datetime.datetime.now().isoformat(timespec='seconds'), **info)
             side = Path(str(final) + '.sample.json')
             side_tmp = side.with_name(side.name + '.tmp')

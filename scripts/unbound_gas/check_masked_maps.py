@@ -43,8 +43,9 @@ def main():
     problems = []
     for suite in config['simulations']:
         for sim in suite['sims']:
+            ea = bool(sim.get('ea_correction', False))
             st = SimulationStacker(sim['name'], sim['snapshot'], z=z, simType=suite['sim_type'],
-                                   feedback=sim.get('feedback'))
+                                   feedback=sim.get('feedback'), ea_correction=ea)
             cosmo = FlatLambdaCDM(H0=100 * st.header['HubbleParam'], Om0=st.header['Omega0'],
                                   Tcmb0=2.7255 * u.K)
             n = int(np.ceil(comoving_to_arcmin(st.header['BoxSize'], z, cosmo=cosmo) / pix))
@@ -52,7 +53,8 @@ def main():
             density = fitted[label] if fitted is not None else stack.get('halo_abundance_target', 5e-4)
             for mask, mrad in ((False, None), (True, 1.0), (True, 2.0), (True, 3.0)):
                 fp = _get_data_filepath(suite['sim_type'], sim['name'], sim['snapshot'], sim.get('feedback'),
-                                        ptype, n, proj, 'map', '2D', mask, mrad if mask else 2.0, st.base_path)
+                                        ptype, n, proj, 'map', '2D', mask, mrad if mask else 2.0, st.base_path,
+                                        ea_correction=ea)
                 if not fp.exists():
                     problems.append(f"missing {fp}")
                     continue
@@ -64,6 +66,8 @@ def main():
                     except FileNotFoundError:
                         problems.append(f"no sample record {meta_path}")
                         continue
+                    if bool(meta.get('ea_correction', False)) != ea:
+                        problems.append(f"{fp}: ea_correction={meta.get('ea_correction', False)}, config {ea}")
                     if meta.get('sample') != 'sham-hosts' or not np.isclose(meta.get('density') or -1, density):
                         problems.append(f"{fp}: sample {meta.get('sample')} n={meta.get('density')}, "
                                         f"config stacks n={density}")

@@ -19,6 +19,13 @@ The 3D grid size may be set per simulation (``n_pixels`` next to ``name`` and
 ``snapshot``), falling back to ``stack.n_pixels``; FLAMINGO needs ~2000 to
 approach the resolution the other suites get at 1000.
 
+The 2D columns stack on the 3D comoving range converted to arcmin per
+simulation, unless ``radii_arcmin_<col>: [start, stop, step]`` sets a fixed
+arcmin grid for that column; ``lens_edge0_<col>`` pins the inner edge of the
+first lensing bin of a 'DSigma_lensing' column (0.7406 keeps the data's nine
+bins on a grid extended past 6 arcmin). ``ea_correction: true`` next to a SIMBA
+run builds its ionized gas from the corrected electron abundances.
+
 Usage
 -----
     python unbound_gas/make_ratios3x2.py -p configs/unbound_gas/ratios_3x2_z05.yaml
@@ -96,7 +103,8 @@ _TNG_COLOURS = dict(zip(_TNG_REFERENCE_ORDER,
 # Column kinds (see module docstring) and their titles; the 2D titles name
 # the filter set in the config.
 _DEFAULT_COLUMNS = ['3d', 'col1', 'col2']
-_FILTER_TITLES = {'cumulative': 'cumulative', 'CAP': 'CAP', 'DSigma': r'$\Delta\Sigma$'}
+_FILTER_TITLES = {'cumulative': 'cumulative', 'CAP': 'CAP', 'DSigma': r'$\Delta\Sigma$',
+                  'DSigma_lensing': r'$\Delta\Sigma$'}
 
 # Default OmegaBaryon for Illustris-1 (not stored in header).
 _OMEGA_BARYON_ILLUSTRIS_DEFAULT = 0.0456
@@ -146,7 +154,8 @@ def setup_stacker(sim: dict, sim_type_name: str, redshift: float):
         feedback = sim['feedback']
         stacker = SimulationStacker(sim_name, snapshot, z=redshift,
                                     simType=sim_type_name,
-                                    feedback=feedback)
+                                    feedback=feedback,
+                                    ea_correction=sim.get('ea_correction', False))
         OmegaBaryon = _OMEGA_BARYON_SIMBA_DEFAULT
         sim_label = f"{sim_name}_{feedback}"
 
@@ -330,9 +339,21 @@ def compute_2d_profile_ratio(stacker: SimulationStacker,
     load        = params['load_field']
     sub_mean    = params['subtract_mean']
 
-    # Convert the comoving radial range to arcmin using this sim's cosmology.
-    minR = inverse_arcmin(minR_com)
-    maxR = inverse_arcmin(maxR_com)
+    radii_arcmin = params.get('radii_arcmin')
+    if radii_arcmin is not None:
+        # Fixed arcmin grid [start, stop, step] for every simulation (e.g. the
+        # lensing bins of the data continued outwards), instead of the comoving range.
+        start, stop, step = (float(v) for v in radii_arcmin)
+        nRadii = int(round((stop - start) / step)) + 1
+        if abs((stop - start) / step - (nRadii - 1)) > 1e-9:
+            raise ValueError(f'radii_arcmin {radii_arcmin}: stop is not on the start + k * step grid')
+        minR, maxR = start, start + (nRadii - 1) * step
+    else:
+        # Convert the comoving radial range to arcmin using this sim's cosmology.
+        minR = inverse_arcmin(minR_com)
+        maxR = inverse_arcmin(maxR_com)
+    # Inner edge of the first lensing bin ('DSigma_lensing'); only passed when set.
+    extra = {'lensEdge0': params['lens_edge0']} if params.get('lens_edge0') is not None else {}
 
     mass_avg    = params.get('halo_mass_avg', 10 ** 13.22)
 
@@ -341,14 +362,14 @@ def compute_2d_profile_ratio(stacker: SimulationStacker,
         minRadius=minR, maxRadius=maxR, numRadii=nRadii,
         save=save, load=load, radDistance=radDistance,
         pixelSize=pixelSize, beamSize=beamSize, projection=projection,
-        subtract_mean=sub_mean, halo_mass_avg=mass_avg,
+        subtract_mean=sub_mean, halo_mass_avg=mass_avg, **extra,
     )
     radii1, profiles1 = stacker.stackMap(
         pType2, filterType=filterType2,
         minRadius=minR, maxRadius=maxR, numRadii=nRadii,
         save=save, load=load, radDistance=radDistance,
         pixelSize=pixelSize, beamSize=beamSize, projection=projection,
-        subtract_mean=sub_mean, halo_mass_avg=mass_avg,
+        subtract_mean=sub_mean, halo_mass_avg=mass_avg, **extra,
     )
 
     ratio, err = _profile_ratio_and_err(profiles0, profiles1,
@@ -727,7 +748,7 @@ def main(path2config: str, ptype: str, from_npz: str = None, verbose: bool = Tru
                     # unconvolved 0.2 arcmin DSigma column); defaults are the
                     # shared 2D settings, i.e. the 1.6 arcmin beam.
                     params_col = dict(params_2d)
-                    for key in ('pixel_size', 'beam_size'):
+                    for key in ('pixel_size', 'beam_size', 'radii_arcmin', 'lens_edge0'):
                         if f'{key}_{kind}' in stack_cfg:
                             params_col[key] = stack_cfg[f'{key}_{kind}']
                     if verbose:

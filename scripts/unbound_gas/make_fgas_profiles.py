@@ -148,7 +148,8 @@ def setup_stacker(sim: dict, sim_type_name: str, redshift: float):
         feedback = sim['feedback']
         stacker = SimulationStacker(sim_name, snapshot, z=redshift,
                                     simType=sim_type_name,
-                                    feedback=feedback)
+                                    feedback=feedback,
+                                    ea_correction=sim.get('ea_correction', False))
         OmegaBaryon = _OMEGA_BARYON_SIMBA_DEFAULT
         sim_label = f"{sim_name}_{feedback}"
 
@@ -389,6 +390,10 @@ def compute_fgas_2d(stacker: SimulationStacker, params: dict,
         z=z, projection=projection, save=save, load=load,
         radDistance=radDist, pixelSize=pixelSize, beamSize=beamSize, subtract_mean=sub_mean,
     )
+    # Inner edge of the first lensing bin ('DSigma_lensing'), when set: keeps the
+    # data's nine bins on a radius grid extended past 6 arcmin.
+    if params.get('lens_edge0') is not None:
+        _common['lensEdge0'] = params['lens_edge0']
 
     # ------------------------------------------------------------------
     # Call 1: ionized_gas, mass-cut
@@ -657,6 +662,7 @@ def main(path2config: str, from_npz: str | None = None, verbose: bool = True):
         'max_radius_2d':   stack_cfg.get('max_radius_2d',   10.0),
         'num_radii_2d':    stack_cfg.get('num_radii_2d',    11),
         'rad_distance':    stack_cfg.get('rad_distance',    1.0),
+        'lens_edge0':      stack_cfg.get('lens_edge0'),
         # 3D parameters
         'n_pixels':        stack_cfg.get('n_pixels',        1000),
         'min_radius_3d':   stack_cfg.get('min_radius_3d',   200.0),

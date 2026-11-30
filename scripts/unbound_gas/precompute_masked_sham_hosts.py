@@ -141,6 +141,8 @@ def main():
     ap.add_argument('--overwrite', action='store_true')
     ap.add_argument('--build-cube', action='store_true',
                     help='build and cache a missing 3D cube from the particles first')
+    ap.add_argument('--ea-correction', action='store_true',
+                    help="SIMBA only: corrected electron abundances, '_eacorr' cube and maps")
     args = ap.parse_args()
     if args.build_cube and args.dry_run:
         ap.error('--build-cube writes the 3D cube; it cannot be combined with --dry-run')
@@ -148,7 +150,7 @@ def main():
     t0 = time.time()
     projection = args.projection or _DEFAULT_PROJECTION[args.ptype]
     st = SimulationStacker(args.name, args.snapshot, z=args.z, simType=args.sim_type,
-                           feedback=args.feedback)
+                           feedback=args.feedback, ea_correction=args.ea_correction)
     sim = {'name': args.name, 'feedback': args.feedback}
     density = None
     if args.sample == 'sham-hosts':
@@ -159,7 +161,8 @@ def main():
         density = fitted[label]
     n_pix, _ = map_geometry(st, args.z, args.pixel_size)
     cube = _get_data_filepath(args.sim_type, args.name, args.snapshot, args.feedback, args.ptype,
-                              n_pix, projection, 'field', '3D', False, 2.0, st.base_path)
+                              n_pix, projection, 'field', '3D', False, 2.0, st.base_path,
+                              ea_correction=st.ea_correction)
     if not cube.exists() and args.build_cube:
         t1 = time.time()
         st.makeField(args.ptype, nPixels=n_pix, projection=projection, save=True, load=False,
@@ -177,8 +180,12 @@ def main():
     for mrad in args.radii:
         n, _ = map_geometry(st, args.z, args.pixel_size)
         final = _get_data_filepath(args.sim_type, args.name, args.snapshot, args.feedback, args.ptype,
-                                   n, projection, 'map', '2D', True, mrad, st.base_path)
-        if final.exists() and not (args.overwrite or args.dry_run):
+                                   n, projection, 'map', '2D', True, mrad, st.base_path,
+                                   ea_correction=st.ea_correction)
+        # A map is done only with its sample record (written after the map): a map
+        # without one (an interrupted run) is rebuilt.
+        if (final.exists() and Path(str(final) + '.sample.json').exists()
+                and not (args.overwrite or args.dry_run)):
             print(f"  exists, skipping: {final}")
             continue
         t1 = time.time()
@@ -197,7 +204,7 @@ def main():
         meta = dict(sample=args.sample, density=density, fit_files=args.fit, radius_R200m=mrad,
                     centre='loader GroupPos (CAESAR pos for SIMBA)', ptype=args.ptype,
                     projection=projection, pixel_size=args.pixel_size, beam=args.beam, z=args.z,
-                    halo_mass_upper=args.halo_mass_upper,
+                    halo_mass_upper=args.halo_mass_upper, ea_correction=st.ea_correction,
                     halo_mass_avg=args.halo_mass_avg if args.sample == 'masscut' else None,
                     written=datetime.datetime.now().isoformat(timespec='seconds'), **info)
         with open(str(final) + '.sample.json', 'w') as f:

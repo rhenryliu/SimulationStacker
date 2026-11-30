@@ -36,9 +36,19 @@ Denominator: the unconvolved 0.2' total-matter field. Numerator, chosen by
   run) the script also reports the beam factor of these samples, beamed over
   unbeamed unmasked numerator, against the published one.
 
-Both are filtered with the 'DSigma' kernel (0.75' annulus) on the
-measurement's 9 radii from 1' to 6', in the yz projection of the cached
-total-matter fields.
+Both are filtered with ``stack.filter_type``: 'DSigma' (default; the v1
+filter, mean Sigma inside R minus a ``stack.annulus`` ring, 0.75') or
+'DSigma_lensing' (the v2 filter, the lensing-bin average of DeltaSigma, whose
+bins have the radii as geometric means; ``stack.lens_edge0`` pins the first
+edge), on the measurement's 9 radii from 1' to 6', in the yz projection of the
+cached total-matter fields.
+
+A SIMBA entry with ``ea_correction: true`` reads its ionized-gas products from
+the '_eacorr' paths (SimulationStacker(ea_correction=True)); the masked ones
+must record the same setting (precompute_masked_particles.py --ea-correction).
+``plot.data_path`` may be a .npz file or a .csv file with a header row (e.g.
+the DESIxHSC-Lensing release's measurements_<sample>.csv; ``plot.data_keys``
+names the columns).
 
 SHAM density, exactly one of: ``stack.abundance_from_fit`` (the density fitted
 on lensing per simulation, lensing/fit_dsigma_ksz.py's npz files) or
@@ -204,7 +214,8 @@ def make_stacker(sim_type_name, sim, redshift):
         return stacker, name, name, omega_b
     if sim_type_name == 'SIMBA':
         stacker = SimulationStacker(name, snapshot, z=redshift, simType=sim_type_name,
-                                    feedback=sim['feedback'])
+                                    feedback=sim['feedback'],
+                                    ea_correction=sim.get('ea_correction', False))
         label = f"{name}_{sim['feedback']}"
         return stacker, label, label, _OMEGA_BARYON_SIMBA_DEFAULT
     if sim_type_name == 'FLAMINGO':
@@ -266,7 +277,7 @@ def check_conversion(stacker, tau_map, n_pixels, projection, k_factor):
     """
     path = _get_data_filepath(stacker.simType, stacker.sim, stacker.snapshot, stacker.feedback,
                               'ionized_gas', n_pixels, projection, 'map', '2D', False, 2.0,
-                              stacker.base_path)
+                              stacker.base_path, ea_correction=stacker.ea_correction)
     if not path.exists():
         print(f"  [K check] no cached {path.name}; K not checked")
         return None
@@ -309,7 +320,8 @@ def map_paths(stacker, p, density):
 
     def path(p_type, n, data_type, mask=False, mask_rad=2.0):
         return _get_data_filepath(stacker.simType, stacker.sim, stacker.snapshot, stacker.feedback,
-                                  p_type, n, proj, data_type, '2D', mask, mask_rad, stacker.base_path)
+                                  p_type, n, proj, data_type, '2D', mask, mask_rad, stacker.base_path,
+                                  ea_correction=stacker.ea_correction)
 
     # Unbeamed products are read from field files: the map cache path does not
     # record the beam, so a '_map.npy' at this size could be beam-convolved.
@@ -341,6 +353,9 @@ def map_paths(stacker, p, density):
             raise ValueError(f"{paths[col]} was built with beam {meta.get('beam')}' and parent-mass "
                              f"cap {meta.get('halo_mass_upper')}; this run uses {p['beam_size']}' "
                              f"and {p['halo_mass_upper']:.3e}")
+        if bool(meta.get('ea_correction', False)) != stacker.ea_correction:
+            raise ValueError(f"{paths[col]} records ea_correction={meta.get('ea_correction', False)}; "
+                             f"this run uses {stacker.ea_correction}")
         if not np.isclose(meta.get('z', np.nan), p['redshift']):
             raise ValueError(f"{paths[col]} was projected at z = {meta.get('z')}; this run "
                              f"projects at z = {p['redshift']}")
@@ -354,12 +369,16 @@ def _stack(stacker, array, halo_mask, p, pixel_size):
     ``pixel_size`` is the map's nominal pixel size in arcmin (stack_on_array
     takes the true one from the array shape for this filter).
     """
+    if p['filter_type'] == 'DSigma':
+        extra = {'dr': p['annulus']}
+    else:
+        extra = {} if p['lens_edge0'] is None else {'lensEdge0': p['lens_edge0']}
     return stacker.stack_on_array(
-        array, filterType='DSigma', minRadius=p['min_radius'], maxRadius=p['max_radius'],
+        array, filterType=p['filter_type'], minRadius=p['min_radius'], maxRadius=p['max_radius'],
         numRadii=p['num_radii'], projection=p['projection'], radDistance=1.0,
         radDistanceUnits='arcmin', use_subhalos=True, halo_mass_avg=p['halo_mass_avg'],
         halo_mass_upper=p['halo_mass_upper'], z=p['redshift'], pixelSize=pixel_size,
-        halo_mask=halo_mask, dr=p['annulus'])
+        halo_mask=halo_mask, **extra)
 
 
 def _max_objects(value):
@@ -491,6 +510,9 @@ def main(path2config, from_npz=None, workers=1):
         'max_radius': stack_config.get('max_radius', 6.0),
         'num_radii': stack_config.get('num_radii', 9),
         'annulus': stack_config.get('annulus', 0.75),
+        # 'DSigma' (v1 filter, annulus above) or 'DSigma_lensing' (v2 filter).
+        'filter_type': stack_config.get('filter_type', 'DSigma'),
+        'lens_edge0': stack_config.get('lens_edge0'),
         'mask_radii': [float(r) for r in stack_config.get('mask_radii', [1.0, 2.0, 3.0])],
         # SHAM parent-mass cap; the mass target is not used by SHAM but is
         # passed on as simulated_kSZ_masked.py does.
@@ -501,6 +523,9 @@ def main(path2config, from_npz=None, workers=1):
         'max_objects': _max_objects(stack_config.get('max_objects')),
         'subsample_seed': stack_config.get('subsample_seed', 0),
     }
+    if params['filter_type'] not in ('DSigma', 'DSigma_lensing'):
+        raise ValueError(f"stack.filter_type must be 'DSigma' or 'DSigma_lensing', "
+                         f"got {params['filter_type']!r}")
     expected_ptype = {'tau_map': 'tau', 'ionized_gas_field': 'ionized_gas'}.get(params['numerator'])
     if expected_ptype is None:
         raise ValueError(f"stack.numerator must be 'tau_map' or 'ionized_gas_field', "
@@ -702,7 +727,10 @@ def main(path2config, from_npz=None, workers=1):
             f"numerator       : {numerator}, {params['pixel_size']}' pixels, "
             f"{params['beam_size']}' beam; masks around the SHAM hosts",
             f"denominator     : {params['particle_type_2']}, {params['pixel_size_2']}' pixels, no beam",
-            f"filter          : DSigma, annulus {params['annulus']}'    projection: {params['projection']}",
+            (f"filter          : DSigma, annulus {params['annulus']}'" if params['filter_type'] == 'DSigma'
+             else f"filter          : DSigma_lensing (lensing-bin average)"
+             + (f", first edge {params['lens_edge0']}'" if params['lens_edge0'] is not None else ''))
+            + f"    projection: {params['projection']}",
             f'redshift        : {redshift}' + ''.join(
                 f"; {t['key']}: {t['redshift']}" for t in tasks if t['redshift'] != redshift),
             f"selection       : SHAM on SubhaloMStar, "
@@ -769,7 +797,11 @@ def main(path2config, from_npz=None, workers=1):
     # default keys are those of the raw ratio file; plot.data_keys overrides
     # them (e.g. for the beam-compensated file).
     if plot_config.get('plot_data', False):
-        data = np.load(plot_config['data_path'])
+        if str(plot_config['data_path']).endswith('.csv'):
+            # Header row with column names, e.g. the release's measurements_<sample>.csv.
+            data = np.genfromtxt(plot_config['data_path'], delimiter=',', names=True)
+        else:
+            data = np.load(plot_config['data_path'])
         key = plot_config.get('data_key', 'source_bin_0')
         dk = {'theta': f'{key}/ksz_theta_arcmin', 'value': f'{key}/ratio', 'error': f'{key}/ratio_err'}
         dk.update(plot_config.get('data_keys', {}))

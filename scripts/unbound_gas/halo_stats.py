@@ -115,8 +115,10 @@ def require_masked_map(stacker, p_type, projection, mask_rad, z, pixel_size, den
     """
     from loadIO import _get_data_filepath  # type: ignore
     n, _ = map_geometry(stacker, z, pixel_size)
+    ea = bool(getattr(stacker, 'ea_correction', False))
     path = _get_data_filepath(stacker.simType, stacker.sim, stacker.snapshot, stacker.feedback,
-                              p_type, n, projection, 'map', '2D', True, mask_rad, stacker.base_path)
+                              p_type, n, projection, 'map', '2D', True, mask_rad, stacker.base_path,
+                              ea_correction=ea)
     meta_path = Path(str(path) + '.sample.json')
     if not (path.exists() and meta_path.exists()):
         raise FileNotFoundError(f"{path} or its sample record is missing; build it with "
@@ -128,6 +130,9 @@ def require_masked_map(stacker, p_type, projection, mask_rad, z, pixel_size, den
         raise ValueError(f"{path} was built around sample {meta.get('sample')!r} at n = "
                          f"{meta.get('density')}, but this run stacks "
                          f"{'the mass-cut sample' if density is None else f'SHAM at n = {density}'}")
+    if bool(meta.get('ea_correction', False)) != ea:
+        raise ValueError(f"{path} records ea_correction={meta.get('ea_correction', False)}; "
+                         f"this run uses {ea}")
 
 
 def fit_label(sim_type_name, sim):

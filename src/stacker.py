@@ -386,7 +386,7 @@ class SimulationStacker(object):
                  mask=False, maskRad=3.0, subtract_mean=False,
                  use_subhalos=False, halo_abundance_target=5e-4,
                  halo_mass_avg=10**(13.22), halo_mass_upper=5*10**(14),
-                 halo_mask=None, stampRes=None):
+                 halo_mask=None, stampRes=None, lensEdge0=None):
         """Stack the map of a given particle type.
 
         Args:
@@ -419,6 +419,8 @@ class SimulationStacker(object):
                 halo, as ThumbStack does to the data (DESIxHSC-Lensing
                 docs/ksz_lensing_matched_filter.md, "ThumbStack's stamp cutout"). See stack_on_array. Defaults to None (filter
                 the map directly).
+            lensEdge0 (float, optional): 'DSigma_lensing'/'Sigma_lensing' only: inner edge of the
+                first lensing bin, in radDistance units. See stack_on_array. Defaults to None.
 
         Returns:
             radii, profiles: Stacked radial profiles (2D) and their corresponding radii (1D).
@@ -468,8 +470,9 @@ class SimulationStacker(object):
             halo_mass_upper=halo_mass_upper,
             halo_mask=halo_mask,
             stampRes=stampRes,
+            lensEdge0=lensEdge0,
         )
-        
+
         # restore the mean if subtracted
         if subtract_mean:
             self.maps[fieldKey] += map_mean
@@ -608,7 +611,8 @@ class SimulationStacker(object):
     def stack_on_array(self, array, filterType='cumulative', minRadius=0.1, maxRadius=4.5, numRadii=25,
                        projection='xy', radDistance=1000.0, radDistanceUnits='kpc/h', use_subhalos=False,
                        halo_mass_avg=10**(13.22), halo_mass_upper=5*10**(14), halo_abundance_target=5e-4,
-                       z=None, pixelSize=0.5, halo_mask=None, dr=None, r0=1.0, stampRes=None):
+                       z=None, pixelSize=0.5, halo_mask=None, dr=None, r0=1.0, stampRes=None,
+                       lensEdge0=None):
         """Abstract stacking function that works on any 2D array.
 
         Args:
@@ -656,13 +660,19 @@ class SimulationStacker(object):
                 grid of stampRes arcmin centred on the halo's true position
                 (``interpolated_stamp``), and the lensing-bin weights are applied on that grid.
                 Defaults to None: the weights are applied to the map pixels directly.
+            lensEdge0 (float, optional): 'DSigma_lensing'/'Sigma_lensing' only: inner edge of the
+                first lensing bin, in radDistance units (utils.bins_from_geomean_monotonic's bins0).
+                The edges depend on the whole radius grid, so a grid extended beyond the data's nine
+                bins (1-6 arcmin) keeps their edges only with the first edge pinned to the data's
+                (0.7406 arcmin). Defaults to None: the first edge is picked from the grid ('geom').
 
         Returns:
             tuple: (radii, profiles) - 1D radii array and 2D profiles array.
 
         Raises:
             ValueError: If stampRes is set for a filter other than 'DSigma_lensing', for
-                radDistanceUnits other than 'arcmin', or is not positive.
+                radDistanceUnits other than 'arcmin', or is not positive; if lensEdge0 is set
+                for another filter or does not give increasing edges.
         """
 
         nPixels = array.shape[0]
@@ -674,6 +684,8 @@ class SimulationStacker(object):
                 raise ValueError("stampRes is in arcmin and needs radDistanceUnits='arcmin'")
             if not stampRes > 0:
                 raise ValueError(f'stampRes must be positive, got {stampRes}')
+        if lensEdge0 is not None and filterType not in ('DSigma_lensing', 'Sigma_lensing'):
+            raise ValueError(f"lensEdge0 applies to 'DSigma_lensing'/'Sigma_lensing' only, got {filterType}")
 
         # Allow callers to pass halo_abundance_target=None to request the default.
         if halo_abundance_target is None:
@@ -806,7 +818,7 @@ class SimulationStacker(object):
             # Lensing bins: edges whose geometric means are the stacking radii, as the
             # DESI x HSC 'convert_arcmin' bins are built. The cutout must contain the
             # outer edge around the halo, which sits up to a pixel off the cutout centre.
-            lens_edges = bins_from_geomean_monotonic(radii, pick='geom')[0]
+            lens_edges = bins_from_geomean_monotonic(radii, bins0=lensEdge0, pick='geom')[0]
             if numRadii < 3 or not np.isfinite(lens_edges[-1]) or lens_edges[-1] > 1.5 * radii.max():
                 raise ValueError(f'{filterType} needs >= 3 radii whose geometric-mean bins stay near '
                                  f'maxRadius; got edges {lens_edges}')

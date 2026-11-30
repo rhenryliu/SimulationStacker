@@ -304,7 +304,8 @@ def main(path2config, from_npz=None, unmasked_only=False, verbose=True):
                     
                     stacker = SimulationStacker(sim_name, snapshot, z=redshift,
                                                 simType=sim_type_name, 
-                                                feedback=feedback)
+                                                feedback=feedback,
+                                                ea_correction=sim.get('ea_correction', False))
                     
                     if maskHaloes and npz_in is None:
                         # The cached masked maps are built around the stacked SHAM hosts;

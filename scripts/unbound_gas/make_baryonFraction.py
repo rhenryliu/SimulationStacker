@@ -143,7 +143,8 @@ def make_stacker(sim: dict, redshift: float):
     elif sim_type == 'SIMBA':
         feedback = sim['feedback']
         stacker = SimulationStacker(sim_name, snapshot, z=redshift,
-                                    simType=sim_type, feedback=feedback)
+                                    simType=sim_type, feedback=feedback,
+                                    ea_correction=sim.get('ea_correction', False))
         # sim_label = f"{sim_name}_{feedback}"
         sim_label = "SIMBA-100"
         OmegaBaryon = 0.048

@@ -124,13 +124,34 @@ def resolve_stack_settings(nb_stack: dict, overrides=None) -> dict:
         s[b] = None
     if (s['particle_type'], s['particle_type_2']) != ('ionized_gas', 'total'):
         raise ValueError("the lensing stack must be ionized_gas over total")
-    if s['filter_type'] != 'DSigma' or s['filter_type_2'] != 'DSigma':
-        raise ValueError("only the DSigma filter is supported (for both profiles)")
+    # Both filters are weighted pixel sums, linear in the map, so the f(s)
+    # algebra of the stellar ends holds for either.
+    if s['filter_type'] != s['filter_type_2'] or s['filter_type'] not in ('DSigma', 'DSigma_lensing'):
+        raise ValueError("both profiles must use the same filter, 'DSigma' or 'DSigma_lensing'")
     if s['pixel_size'] != s['pixel_size_2']:
         raise ValueError("both profiles must use the same pixel size")
     if s['mask_haloes'] or s['subtract_mean']:
         raise ValueError("masked or mean-subtracted maps are not supported")
     return s
+
+
+def load_lens_data(path) -> dict:
+    """The beam-compensated gas fraction measurement drawn in the lensing panels.
+
+    Args:
+        path: A .npz file with ``theta_arcmin``, ``R_compensated`` and
+            ``sigma_compensated`` (data/beam_compensated/), or a .csv file with a
+            header row and ``theta_arcmin``, ``fgas`` and ``fgas_err`` columns (the
+            DESIxHSC-Lensing release's measurements_<sample>.csv).
+
+    Returns:
+        dict: 'theta' [arcmin], 'f' and 'err', in units of Omega_b/Omega_m.
+    """
+    if str(path).endswith('.csv'):
+        d = np.genfromtxt(path, delimiter=',', names=True)
+        return dict(theta=d['theta_arcmin'], f=d['fgas'], err=d['fgas_err'])
+    with np.load(path) as dd:
+        return dict(theta=dd['theta_arcmin'], f=dd['R_compensated'], err=dd['sigma_compensated'])
 
 
 def lensing_settings(config: dict) -> dict:

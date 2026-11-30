@@ -39,7 +39,7 @@ import compute_fstar_obs as cfo
 import make_pk_fstar_obs as mfo
 import make_pk_fstar_obs_column as col  # labels, aggregate symbols and column fonts
 import make_pk_stellar as mps  # colours and axis style
-from compute_stellar_maps import lensing_settings
+from compute_stellar_maps import lensing_settings, load_lens_data
 from pk_common import load_config, select_sims
 
 
@@ -296,8 +296,7 @@ def main() -> None:
     lens_xmax = lens['stack']['max_radius'] * lens['stack']['rad_distance'] + 0.5
     lens_data = None
     if lens['data'] and Path(lens['data']).exists():
-        with np.load(lens['data']) as dd:
-            lens_data = dict(theta=dd['theta_arcmin'], f=dd['R_compensated'], err=dd['sigma_compensated'])
+        lens_data = load_lens_data(lens['data'])
 
     results = [r for r in (mfo.analyse(e, config, False) for e in select_sims(config))
                if r is not None]

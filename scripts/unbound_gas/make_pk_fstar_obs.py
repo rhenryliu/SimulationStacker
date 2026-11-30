@@ -45,8 +45,8 @@ import numpy as np
 import compute_fstar_obs as cfo
 import make_pk_local as mpl  # the SIMBA label
 import make_pk_stellar as mps  # style, colours and labels
-from compute_stellar_maps import (f_of_scale, lensing_settings, lensing_sim, sample_settings,
-                                  sim_stack, stack_path)
+from compute_stellar_maps import (f_of_scale, lensing_settings, load_lens_data, lensing_sim,
+                                  sample_settings, sim_stack, stack_path)
 from pk_common import load_config, select_sims, sim_label, spectra_path
 from stack_fstar_obs_maps import obs_stack_path
 
@@ -357,8 +357,7 @@ def main() -> None:
     lens_xmax = lens['stack']['max_radius'] * lens['stack']['rad_distance'] + 0.5
     lens_data = None
     if lens['data'] and Path(lens['data']).exists():
-        with np.load(lens['data']) as dd:
-            lens_data = dict(theta=dd['theta_arcmin'], f=dd['R_compensated'], err=dd['sigma_compensated'])
+        lens_data = load_lens_data(lens['data'])
     else:
         print(f"no beam-compensated data at {lens['data']}; the lensing panel has no data points")
 

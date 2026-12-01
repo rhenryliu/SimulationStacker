@@ -1,0 +1,45 @@
+# Appendix A version of Fig. 7 (2026-12-01): as fgas_satellites_z05.yaml for the BGS comparison,
+# SHAM at n = 1e-3 (cMpc/h)^-3 at z = 0.26 (FLAMINGO at its z = 0.30 output), against the
+# +-1 sigma band of the BGS measurement (f_gas v2.1, beam-compensated).
+# Run from the scripts/ directory:
+#   python unbound_gas/make_fgas_satellites.py -p configs/unbound_gas/dsigma_lensing/fgas_satellites_z026.yaml --workers 8
+
+stack:
+  redshift: 0.26               # FLAMINGO entries override it with 0.3
+  projection: 'yz'
+  pixel_size: 0.2
+  min_radius: 1.0
+  max_radius: 6.0
+  num_radii: 9
+  halo_abundance_target: 1.0e-3
+  halo_mass_upper: 5.0e+14
+  cache_dir: '/pscratch/sd/r/rhliu/projects/unbound_satellites/stacks_v2/z0.26'
+
+plot:
+  fig_path: '../figures/'
+  fig_name: 'fgas_satellites_z026_dsigma_lensing'
+  fig_type: 'pdf'
+  figsize: [15.0, 7.5]          # inches; legend on the right
+  subplots_right: 0.70         # leaves room for the longest FLAMINGO label
+  legend_title: '$z \simeq 0.26$, no beam'
+  data_path: '/global/homes/r/rhliu/projects/DESIxHSC-Lensing/zenodo_record_version2/measurements_BGS.csv'
+  report_fsat: [0.15, 0.30]
+  n_boot: 1000
+  seed: 1
+  check_against: '../figures/2026-11/11-29/dsigma_ratio_yz_masked_nobeam_n1e-3_dsigma_lensing_z0.26_profiles.npz'
+
+simulations:
+  - sim_type: 'IllustrisTNG'
+    sims:
+      - {name: 'TNG300-1', snapshot: 80}
+      - {name: 'Illustris-1', snapshot: 116}
+  - sim_type: 'SIMBA'
+    sims:
+      - {name: 'm100n1024', snapshot: 136, feedback: 's50', ea_correction: true}
+  - sim_type: 'FLAMINGO'
+    sims:
+      - {name: 'L1_m9', snapshot: 71, feedback: 'L1_m9', redshift: 0.3}
+      - {name: 'L1_m9', snapshot: 71, feedback: 'fgas-8sigma', redshift: 0.3}
+      - {name: 'L1_m9', snapshot: 71, feedback: 'Jet_fgas-4sigma', redshift: 0.3}
+      - {name: 'L1_m9', snapshot: 71, feedback: 'Mstar-1sigma', redshift: 0.3}
+      - {name: 'L1_m9', snapshot: 71, feedback: 'Mstar-1sigma_fgas-4sigma', redshift: 0.3}

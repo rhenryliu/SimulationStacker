@@ -1,0 +1,49 @@
+# Fig. 7 of the unbound gas paper (2026-12-01; replaces the mass cut vs SHAM figure of
+# fgas_profiles_z05_n5e-4.yaml): f_gas with the v2 filter (`DSigma_lensing`, no beam) for the
+# SHAM galaxies at n = 5e-4 (cMpc/h)^-3 of Figs. 5-6, centrals only and the whole sample, and
+# their difference against the +-1 sigma band of the LRG bin 1 measurement (f_gas v2.1,
+# beam-compensated; DESIxHSC-Lensing release). SIMBA with its electron abundances corrected.
+# Run from the scripts/ directory:
+#   python unbound_gas/make_fgas_satellites.py -p configs/unbound_gas/dsigma_lensing/fgas_satellites_z05.yaml --workers 8
+
+stack:
+  redshift: 0.5
+  projection: 'yz'
+  pixel_size: 0.2              # arcmin, unconvolved
+  min_radius: 1.0              # arcmin: the measurement's nine lensing bins
+  max_radius: 6.0
+  num_radii: 9
+  halo_abundance_target: 5.0e-4    # (cMpc/h)^-3, as Figs. 5-6
+  halo_mass_upper: 5.0e+14         # Msun/h, parent FoF mass cap
+  # Per-galaxy profiles (purgeable scratch; restacked if missing)
+  cache_dir: '/pscratch/sd/r/rhliu/projects/unbound_satellites/stacks_v2/z0.5'
+
+plot:
+  fig_path: '../figures/'
+  fig_name: 'fgas_satellites_z05_dsigma_lensing'
+  fig_type: 'pdf'
+  figsize: [15.0, 7.5]          # inches; legend on the right
+  subplots_right: 0.70         # leaves room for the longest FLAMINGO label
+  legend_title: '$z = 0.5$, no beam'
+  data_path: '/global/homes/r/rhliu/projects/DESIxHSC-Lensing/zenodo_record_version2/measurements_LRG_bin1.csv'
+  report_fsat: [0.15, 0.30]      # mixes reported in the summary, not drawn
+  n_boot: 1000
+  seed: 1
+  # Known-answer check: the whole sample must equal Fig. 6's unmasked column.
+  check_against: '../figures/2026-11/11-29/dsigma_ratio_yz_masked_nobeam_n5e-4_dsigma_lensing_z0.5_profiles.npz'
+
+simulations:
+  - sim_type: 'IllustrisTNG'
+    sims:
+      - {name: 'TNG300-1', snapshot: 67}
+      - {name: 'Illustris-1', snapshot: 103}
+  - sim_type: 'SIMBA'
+    sims:
+      - {name: 'm100n1024', snapshot: 125, feedback: 's50', ea_correction: true}
+  - sim_type: 'FLAMINGO'
+    sims:
+      - {name: 'L1_m9', snapshot: 67, feedback: 'L1_m9'}
+      - {name: 'L1_m9', snapshot: 67, feedback: 'fgas-8sigma'}
+      - {name: 'L1_m9', snapshot: 67, feedback: 'Jet_fgas-4sigma'}
+      - {name: 'L1_m9', snapshot: 67, feedback: 'Mstar-1sigma'}
+      - {name: 'L1_m9', snapshot: 67, feedback: 'Mstar-1sigma_fgas-4sigma'}

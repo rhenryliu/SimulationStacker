@@ -23,7 +23,7 @@
 #
 # Assumes every field, map and stack is cached on scratch; the prerequisite
 # runners are named per figure. Figs. 1, 2, 6-10 stack (Figs. 1-2 and 8
-# about 2 h each, Figs. 7 and 10 about 1 h, Figs. 6 and 9 under 30 min each), hence
+# about 2 h each, Fig. 10 about 1 h, Figs. 6 and 9 under 30 min each, Fig. 7 a few minutes), hence
 # regular QOS; the others only plot. Each stacking script
 # redraws from an earlier run's profiles with --from-npz <..._profiles.npz>
 # (the file of the same config, written next to the figure).
@@ -65,9 +65,12 @@ srun python -u unbound_gas/make_pk_fstar_obs.py -p configs/unbound_gas/dsigma_le
 # runINT_masked_ionized_gas_particles_n5e-4.sh.
 # paper: dsigma_ratio_yz_masked_nobeam_n5e-4_dsigma_lensing_z0.5_masking_comparison.pdf -> dsigma_ratio_masked_z05.pdf
 srun python -u unbound_gas/simulated_dsigma_ratio_masked.py -p configs/unbound_gas/dsigma_lensing/dsigma_ratio_z05_masked_nobeam_n5e-4.yaml --workers 12
-# Figure 7: f_gas profiles, mass cut vs SHAM at 5e-4 (cached 0.2' fields).
-# paper: fgas_profiles_z05_n5e-4_dsigma_lensing_2D.pdf -> fgas_profiles_z05_2D.pdf
-srun python -u unbound_gas/make_fgas_profiles.py -p configs/unbound_gas/dsigma_lensing/fgas_profiles_z05_n5e-4.yaml
+# Figure 7 (since 2026-12-01): f_gas of the SHAM galaxies at 5e-4, centrals only vs the whole
+# sample (satellites included), per-galaxy stacks cached on scratch (runINT_fgas_satellites.sh).
+# paper: fgas_satellites_z05_dsigma_lensing.pdf -> fgas_satellites_z05.pdf
+# (until 2026-11-30 Fig. 7 was the mass cut vs SHAM figure of make_fgas_profiles.py,
+# configs/unbound_gas/dsigma_lensing/fgas_profiles_z05_n5e-4.yaml; paper figures/old/fgas_profiles_z05_2D.pdf)
+OMP_NUM_THREADS=16 NUMBA_NUM_THREADS=16 NUMEXPR_MAX_THREADS=16 srun --nodes=1 --ntasks=1 -c 256 --cpu-bind=cores python -u unbound_gas/make_fgas_satellites.py -p configs/unbound_gas/dsigma_lensing/fgas_satellites_z05.yaml --workers 16
 # Figure 8: ionized gas fraction profiles at z ~ 0.26 (mass cut). Fields:
 # runCPU_z026_products.sh.
 srun python -u unbound_gas/make_ratios3x2.py -p configs/unbound_gas/dsigma_lensing/ratios_z026_bgs.yaml --ptype ionized_gas
@@ -75,6 +78,9 @@ srun python -u unbound_gas/make_ratios3x2.py -p configs/unbound_gas/dsigma_lensi
 # runINT_masked_ionized_gas_particles_z026_n1e-3.sh.
 # paper: dsigma_ratio_yz_masked_nobeam_n1e-3_dsigma_lensing_z0.26_masking_comparison.pdf -> dsigma_ratio_masked_z026.pdf
 srun python -u unbound_gas/simulated_dsigma_ratio_masked.py -p configs/unbound_gas/dsigma_lensing/dsigma_ratio_z026_masked_nobeam_n1e-3.yaml --workers 8
+# Appendix A, satellites at z ~ 0.26 (SHAM at 1e-3; BGS data band).
+# paper: fgas_satellites_z026_dsigma_lensing.pdf -> fgas_satellites_z026.pdf
+OMP_NUM_THREADS=16 NUMBA_NUM_THREADS=16 NUMEXPR_MAX_THREADS=16 srun --nodes=1 --ntasks=1 -c 256 --cpu-bind=cores python -u unbound_gas/make_fgas_satellites.py -p configs/unbound_gas/dsigma_lensing/fgas_satellites_z026.yaml --workers 16
 # Figure 10: masked tSZ profiles, SHAM at the lensing-fit densities. Masked
 # maps: runCPU_masked_sham_hosts.sh, runCPU_masked_sham_hosts_flamingo.sh,
 # runCPU_masked_sham_hosts_mstar.sh. The guard stops the run if one is

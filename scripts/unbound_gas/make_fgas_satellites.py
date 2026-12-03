@@ -26,7 +26,12 @@ measurements_<sample>.csv).
 
 For each satellite fraction f in ``plot.report_fsat`` the mix
 (1 - f) <.>_cen + f <.>_sat, applied to the numerator and the denominator
-separately, is reported in the summary (not drawn).
+separately, is reported in the summary (not drawn). For the whole sample and
+each mix, the summary and the profiles npz also give the relative changes
+against centrals only of the numerator, the denominator and the ratio,
+<Delta Sigma_ion> / <Delta Sigma_ion>_cen - 1 (``ion_change``), the same for
+Delta Sigma_tot (``tot_change``) and f_gas / f_gas,cen - 1 (``ratio_change``),
+with errors from the same bootstrap.
 
 A SIMBA entry with ``ea_correction: true`` stacks the ionized gas built from
 the corrected electron abundances ('_eacorr' maps).
@@ -228,7 +233,9 @@ def summarise(entries, paths, report_fsat, n_boot, seed):
         n_host = int(host.max()) + 1
 
         def curves(w):
-            """Centrals only, whole sample and each reported mix, for galaxy weights w."""
+            """Centrals only, whole sample and each reported mix, for galaxy weights w, then
+            the relative changes of <DSigma_ion> and <DSigma_tot> against centrals only
+            (whole sample, then each mix)."""
             wc, ws = w * cen, w * ~cen
             if not (wc.any() and ws.any()):
                 raise RuntimeError(f'{key}: bootstrap draw without centrals or satellites')
@@ -237,12 +244,17 @@ def summarise(entries, paths, report_fsat, n_boot, seed):
             f_cen = pc / tc / norm
             f_all = (P @ w) / (T @ w) / norm
             mixes = [((1 - f) * pc + f * ps) / ((1 - f) * tc + f * ts) / norm for f in report_fsat]
-            return [f_cen, f_all] + mixes
+            changes = [P @ w / w.sum() / pc - 1, T @ w / w.sum() / tc - 1]
+            for f in report_fsat:
+                changes += [((1 - f) * pc + f * ps) / pc - 1, ((1 - f) * tc + f * ts) / tc - 1]
+            return [f_cen, f_all] + mixes + changes
 
-        f_cen, f_all, *mixes = curves(np.ones(P.shape[1]))
+        n_mix = len(report_fsat)
+        f_cen, f_all, *rest = curves(np.ones(P.shape[1]))
+        mixes, changes = rest[:n_mix], rest[n_mix:]
         boot = np.array([curves(np.bincount(rng.integers(0, n_host, n_host),
                                             minlength=n_host)[host].astype(float))
-                         for _ in range(n_boot)])  # (n_boot, 2 + n_mix, n_radii)
+                         for _ in range(n_boot)])  # (n_boot, 2 + n_mix + 2 (1 + n_mix), n_radii)
         out.update({
             'radii': ig['radii'],
             f'{key}/n_cen': nc, f'{key}/n_sat': ns, f'{key}/fsat_natural': ns / (nc + ns),
@@ -254,6 +266,15 @@ def summarise(entries, paths, report_fsat, n_boot, seed):
         for j, f in enumerate(report_fsat):
             out[f'{key}/diff_fsat{f:.2f}'] = mixes[j] - f_cen
             out[f'{key}/err_diff_fsat{f:.2f}'] = (boot[:, 2 + j] - boot[:, 0]).std(0)
+        # Relative changes against centrals only: whole sample (j = 0), then each mix.
+        for j, tag in enumerate([''] + [f'_fsat{f:.2f}' for f in report_fsat]):
+            vals = dict(ion_change=changes[2 * j], tot_change=changes[2 * j + 1],
+                        ratio_change=([f_all] + mixes)[j] / f_cen - 1)
+            draws = dict(ion_change=boot[:, 2 + n_mix + 2 * j], tot_change=boot[:, 3 + n_mix + 2 * j],
+                         ratio_change=boot[:, 1 + j] / boot[:, 0] - 1)
+            for q in vals:
+                out[f'{key}/{q}{tag}'] = vals[q]
+                out[f'{key}/err_{q}{tag}'] = draws[q].std(0)
     return out
 
 
@@ -334,6 +355,27 @@ def write_summary(s, entries, band, path, config_path, check):
             d = s[f'{key}/diff_fsat{f:.2f}']
             lines.append(f'  {key:40s} max|diff| = {np.max(np.abs(d)):.3f}  '
                          f'max|diff|/sigma = {np.max(np.abs(d) / band):.2f}')
+    if all(f'{sim_key(t, sim)}/ion_change' in s for t, sim, _ in entries):  # not in older npz
+        lines += ['', 'Relative change against centrals only, (whole sample or mix) / centrals only - 1, '
+                  '+- bootstrap error:',
+                  'ion = <DSigma_ion>, tot = <DSigma_tot>, ratio = f_gas; (1) = at R = 1 arcmin; '
+                  'max = the largest |change| (signed), at R [arcmin]']
+        for tag, title in [('', 'Whole sample')] + [(f'_fsat{f:.2f}', f'Mix with satellite fraction {f:.2f}')
+                                                     for f in s['report_fsat']]:
+            lines += ['', f'{title}:',
+                      f"{'simulation':40s} {'f_sat':>6s} {'ion(1)':>15s} {'max ion':>15s} {'at R':>6s} "
+                      f"{'tot(1)':>15s} {'max tot':>15s} {'at R':>6s} {'max ratio':>15s} {'at R':>6s}"]
+            for sim_type, sim, _ in entries:
+                key = sim_key(sim_type, sim)
+                f_sat = float(tag[5:]) if tag else float(s[f'{key}/fsat_natural'])
+                cols = []
+                for q in ('ion_change', 'tot_change', 'ratio_change'):
+                    v, e = s[f'{key}/{q}{tag}'], s[f'{key}/err_{q}{tag}']
+                    i = int(np.argmax(np.abs(v)))
+                    if q != 'ratio_change':
+                        cols.append(f'{f"{v[0]:+.3f} +- {e[0]:.3f}":>15s}')
+                    cols += [f'{f"{v[i]:+.3f} +- {e[i]:.3f}":>15s}', f'{r[i]:6.3f}']
+                lines.append(f'{key:40s} {f_sat:6.3f} ' + ' '.join(cols))
     if check is not None:
         lines += ['', f'Whole sample vs the unmasked column of {check}:']
         with np.load(check) as c:

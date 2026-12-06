@@ -16,6 +16,7 @@ The programme measures $x = P_{bm}/P_{mm}$, the baryon–matter cross-correlatio
 
 | document | authoritative for | superseded on | status |
 |---|---|---|---|
+| `paper_outline/outline.md` | a paper-shaped outline of the Route B paper for the user to read before drafting: formalism, calibration, electrons vs baryons, data and weighting, open decisions, with figures (2026-12-06) | nothing; numbers are cited from the records and the files it names | outline, not a record |
 | `../mstar_weighting/README.md` | a human-readable explainer of the stellar-mass weighting, data and simulations together: derivations, figures, literature, open items (2026-11-23) | nothing; numbers are cited from the record | explainer, not a record |
 | `records/mstar_weighted_record.md` | the mass-weighted galaxy samples ($M_*^{2/3}$, with a floor, host mass): $r^{\rm raw}_{gX}(k)$, stochasticity, $C(k)$, $C_{\mathcal F}=W_{\mathcal F}M_{\mathcal F}$; predictions scored (2026-11-21) | nothing | **current, append-only** |
 | `predictions/2026-11-21_mstar_weighted.md` | the mass-weighted predictions, as written before the run | nothing (scored in `records/mstar_weighted_record.md` §4) | frozen |
@@ -137,6 +138,7 @@ Violating any of these has already cost a round. Each is justified in the formal
 | `data/cross_corr_C/mstar_weighted/` | their spectra and the analysis output |
 | `tests/test_frb_dm_xi.py` | its tests: painted rings, wiring against `compute_Y_matrix`, DM unit chains |
 | `data/frb_dm_xi/*.npz` | its outputs, one per run |
+| `scripts/cross_corr/plot_paper_outline.py` | figures F1–F5 of `paper_outline/outline.md`, plotting only from the stored products above and the $f_{\rm gas}$ paper's data release, each checked against a record number |
 
 ---
 
@@ -150,6 +152,9 @@ docs/cross_corr/
   mathematical_formalism.md       human reference, equations (1)–(70)
   programme_synthesis.md          human narrative in three passes
   filter_specification.md         Phase 0 conventions; status note at its top
+  paper_outline/
+    outline.md                           paper-shaped outline of the Route B paper (2026-12-06), not a record
+    img/                                 its figures (F1–F5 from scripts/cross_corr/plot_paper_outline.py; F7 copied from DESIxHSC-Lensing)
   predictions/
     2026-09-27_round3a.md                dated predictions, written before Round 3A ran
     2026-10-20_frb_dm_xi.md              dated predictions, written before the FRB DM run

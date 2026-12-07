@@ -12,7 +12,7 @@ weighting explainer's figure; F7 is DESIxHSC-Lensing's.
 
 ## Abstract (draft)
 
-Baryonic feedback suppresses the matter power spectrum, by 11–20 per cent at $k=5\,h\,$Mpc$^{-1}$ in the runs used
+Baryonic feedback suppresses the matter power spectrum, by 11–20 per cent at $k=5\,h\,$ $Mpc^{-1}$ in the runs used
 here (F3), and the suppression is set at leading order by how well the baryons trace the matter, $x = P_{bm}/P_{mm}$. We show that the
 ratio of a velocity-weighted kSZ stack to the galaxy–galaxy lensing of the same galaxies, the $f_{\rm gas}$ measured
 in arXiv:2609.22466, measures a filtered $x$ up to one simulation-calibrated factor $C$, which is exactly 1 when the

@@ -1,0 +1,92 @@
+# The v2 filter (`DSigma_lensing`) in the cross-correlation programme, z ~ 0.26/0.30 (BGS-like).
+#
+# C with jackknife errors (make_calibration_factor.py) and the spectra, the exact window/mediation
+# split and the weighted samples (make_ck_spectra.py), both from this one file.
+# Predictions: docs/cross_corr/predictions/2026-12-08_dsigma_lensing.md; record:
+# docs/cross_corr/records/dsigma_lensing_record.md.
+#
+# The sample, the snapshots, the grids and the jackknife are those of
+# calibration_z026.yaml and mstar_weighted_z026.yaml; what differs:
+#   - lensing_filter: the lensing-bin average of DeltaSigma is computed, over the bins whose geometric
+#     means are the nine apertures (first edge 0.7406', as the stacker and the DESI x HSC lensing);
+#   - the grid is the bare data grid (no extension beyond 6', reference radii on it), because the bin
+#     edges depend on the whole grid;
+#   - the v1 amplitudes of the same pass are checked against the committed products and not written
+#     (save_filters), so the outputs in data/cross_corr_C/dsigma_lensing/ hold the v2 filter only.
+# No beam: these factors are for the beam-compensated f_gas (user decision, 2026-12-08).
+#
+# Run from scripts/ (see cross_corr/runINT_dsigma_lensing.sh):
+#   python cross_corr/make_calibration_factor.py -p configs/cross_corr/dsigma_lensing/z026.yaml
+#   python cross_corr/make_ck_spectra.py         -p configs/cross_corr/dsigma_lensing/z026.yaml
+
+stack:
+  redshift: 0.26
+  projections: ['yz']
+
+  min_radius: 1.0        # arcmin
+  max_radius: 6.0        # arcmin
+  num_radii: 9           # the data's nine apertures; no extend_max_radius
+  dr_arcmin: 0.75        # v1 filter only (the regression check)
+  upsilon_r0: [1.0]      # on the grid; needed by compute_Y_matrix, not written
+  ytransform_rmax: []
+
+  lensing_filter: true                           # the v2 filter (`DSigma_lensing`)
+  regression_npz_path: '../data/cross_corr_C/'   # committed v1 calibration files
+  save_filters: ['DSigma_lensing']
+
+  n_jk_side: 4           # 4x4 = 16 leave-one-out spatial jackknife patches
+
+  load_field: true
+  save_field: false      # everything needed is already cached
+
+  particle_type_e: 'ionized_gas'   # free electrons
+  particle_type_b: 'baryon'        # gas + stars + BH
+
+  halo_abundance_target: 1.0e-3    # (cMpc/h)^-3, BGS-like (fiducial here)
+  parent_mass_upper: 5.0e14        # Msun/h
+
+round3a:
+  calibration_npz_path: '../data/cross_corr_C/'   # v1 regression reference
+  out_path: '../data/cross_corr_C/dsigma_lensing/'
+  save_filters: ['DSigma_lensing']
+  alt_abundance_target: 5.0e-4
+  mass_split: false
+  k_bin_width: 0.02
+  # No difference-of-Gaussians kernels (empty dog_ratios); the keys are read regardless.
+  dog_sigma1_min: 0.5
+  dog_sigma1_max: 5.0
+  dog_n_sigma: 10
+  dog_ratios: []
+  # The weighted samples of the mass-weighted run (decisions.md D-23).
+  weighted_samples: ['fid', 'alt']
+  weightings:
+    ms23:    {quantity: 'mstar', power: '2/3'}
+    ms23f10: {quantity: 'mstar', power: '2/3', floor_fraction: 0.10}
+    mh:      {quantity: 'host_mass', power: 1}
+
+plot:
+  npz_path: '../data/cross_corr_C/dsigma_lensing/'
+  fig_path: '../figures/'
+  fig_name: 'dsigma_lensing_z026'
+  fig_type: 'png'
+
+simulations:
+  - sim_type: 'IllustrisTNG'
+    sims:
+      - name: 'TNG300-1'
+        snapshot: 80
+        n_pixels: 4822
+  - sim_type: 'FLAMINGO'
+    sims:
+      - name: 'L1_m9'
+        snapshot: 71
+        feedback: 'L1_m9'
+        n_pixels: 14015
+      - name: 'L1_m9'
+        snapshot: 71
+        feedback: 'fgas-8sigma'
+        n_pixels: 14015
+      - name: 'L1_m9'
+        snapshot: 71
+        feedback: 'Jet_fgas-4sigma'
+        n_pixels: 14015

@@ -56,6 +56,14 @@ parent FoF ``GroupMass``.  Its Poisson level and self-pair terms use
 doubly filtered rows also cover ``e`` and every weighted and base sample.
 Without the key the output is unchanged.
 
+**The v2 filter (``DSigma_lensing``)** (off by default).  With
+``stack.lensing_filter: true`` the lensing-bin kernels of
+``rprofiles.build_lensing_kernel`` are added at the apertures, which must
+then be the bare data grid (``make_calibration_factor.lensing_edges_for``).
+``round3a.save_filters`` lists the filters written; the regression check on
+the v1 kernels is made before the others are dropped, with the apertures
+matched to the reference grid by value.
+
 Usage
 -----
     cd scripts/
@@ -84,6 +92,7 @@ from tools import hist2d_numba_seq
 from utils import comoving_to_arcmin
 
 from make_calibration_factor import (add_convention_t, calibration_radii,
+                                     lensing_edges_for,
                                      load_fields_and_baryon_fraction)
 from make_r_profiles import sim_label
 
@@ -301,7 +310,8 @@ def build_samples(stacker, subhalos, projection, n_pixels, cfg, r3cfg,
     return samples
 
 
-def kernel_list(n_pixels, pixel_arcmin, radii, dr, sigma1, ratios):
+def kernel_list(n_pixels, pixel_arcmin, radii, dr, sigma1, ratios,
+                lensing_edges=None):
     """Yield every kernel as ``(filter, index, spectrum, zero_lag)``.
 
     Base filters use the pixelized kernels of ``rprofiles`` (their centre
@@ -315,6 +325,8 @@ def kernel_list(n_pixels, pixel_arcmin, radii, dr, sigma1, ratios):
         dr (float): Annulus width, arcmin.
         sigma1 (np.ndarray): DoG inner widths, arcmin.
         ratios (sequence): DoG ``sigma2/sigma1`` values.
+        lensing_edges (np.ndarray, optional): Lensing bin edges, arcmin; adds
+            the ``DSigma_lensing`` kernels.  Defaults to None.
 
     Yields:
         tuple: ``(filter_name, index, spectrum, zero_lag)``.
@@ -327,6 +339,15 @@ def kernel_list(n_pixels, pixel_arcmin, radii, dr, sigma1, ratios):
             spec = np.real(scipy.fft.rfft2(kern, workers=lib.FFT_WORKERS))
             del kern
             yield filt, i, spec, k0
+    if lensing_edges is not None:
+        for i in range(len(radii)):
+            kern = rp.build_lensing_kernel(n_pixels, pixel_arcmin,
+                                           float(lensing_edges[i]),
+                                           float(lensing_edges[i + 1]))
+            k0 = float(kern[0, 0])
+            spec = np.real(scipy.fft.rfft2(kern, workers=lib.FFT_WORKERS))
+            del kern
+            yield rp.LENSING_FILTER, i, spec, k0
     for q in ratios:
         for i, s1 in enumerate(sigma1):
             spec = lib.dog_kernel_spectrum(n_pixels, pixel_arcmin, float(s1),
@@ -363,6 +384,7 @@ def process_simulation(sim_type, sim_entry, cfg, r3cfg, verbose=True):
     mpc_per_arcmin = (lbox / theta_arcmin) / 1000.0
 
     radii, _, _ = calibration_radii(cfg)
+    lensing_edges = lensing_edges_for(cfg, radii)
     dr = float(cfg.get('dr_arcmin', rp.DR_ARCMIN))
     sigma1 = np.geomspace(float(r3cfg['dog_sigma1_min']),
                           float(r3cfg['dog_sigma1_max']),
@@ -492,6 +514,8 @@ def process_simulation(sim_type, sim_entry, cfg, r3cfg, verbose=True):
         n4 = float(n_pixels) ** 4
         out_Y, out_Y2, out_w, out_k0 = {}, {}, {}, {}
         filter_sizes = {'Sigma': len(radii), 'DSigma': len(radii)}
+        if lensing_edges is not None:
+            filter_sizes[rp.LENSING_FILTER] = len(radii)
         filter_sizes.update({f'DoG_q={q:g}': len(sigma1) for q in ratios})
         for filt, size in filter_sizes.items():
             out_Y[filt] = np.empty((stack.shape[0], size))
@@ -501,7 +525,8 @@ def process_simulation(sim_type, sim_entry, cfg, r3cfg, verbose=True):
         k2zero = {f: np.empty(n) for f, n in filter_sizes.items()}
 
         for filt, i, spec, k0 in kernel_list(n_pixels, pixel_arcmin, radii,
-                                             dr, sigma1, ratios):
+                                             dr, sigma1, ratios,
+                                             lensing_edges):
             flat = spec.ravel()
             out_Y[filt][:, i] = (stack @ flat) / n4
             out_Y2[filt][:, i] = (stack2 @ (flat * flat)) / n4
@@ -536,6 +561,26 @@ def process_simulation(sim_type, sim_entry, cfg, r3cfg, verbose=True):
         reg = regression_check(cal_dir, label, snapshot, projection, radii,
                                payload, samples['fid'], verbose=verbose)
         payload.update(reg)
+
+        # Drop the filters that are not to be written (after the regression,
+        # which reads the v1 amplitudes).
+        keep = r3cfg.get('save_filters')
+        if keep is not None:
+            missing = [f for f in keep if f not in filter_sizes]
+            if missing:
+                raise KeyError(f'save_filters names filters that were not '
+                               f'computed: {missing}')
+            for filt in [f for f in filter_sizes if f not in keep]:
+                for rname in rows:
+                    del payload[f'Yx_{rname}_{filt}']
+                for rname in med_rows:
+                    del payload[f'Ymed_{rname}_{filt}']
+                for idx in r2_rows:
+                    del payload[f'Y2_{rows[idx]}_{filt}']
+                del payload[f'w_{filt}'], payload[f'k0_{filt}']
+                del filter_sizes[filt]
+        if lensing_edges is not None:
+            payload['lensing_edges'] = lensing_edges
 
         payload.update({
             'radii': radii, 'dog_sigma1': sigma1,
@@ -600,8 +645,18 @@ def regression_check(cal_dir, label, snapshot, projection, radii, payload,
             print(f'    REGRESSION: reference {path} missing')
         return out
     ref = np.load(path, allow_pickle=True)
-    ok = bool(np.allclose(ref['radii'], radii, rtol=0, atol=1e-9))
-    ok &= int(ref['meta_n_galaxies']) == fid['n_gal']
+    # Apertures are matched by value, so a run on a subset of the reference
+    # grid is checked on the shared apertures; identical grids map one to one.
+    hits = [np.flatnonzero(np.abs(ref['radii'] - R) <= 1e-9) for R in radii]
+    if not all(h.size == 1 for h in hits):
+        out['reg_sample_match'] = np.array(False)
+        out['reg_pass'] = np.array(False)
+        if verbose:
+            print(f'    REGRESSION: an aperture of this run is not on the '
+                  f'grid of {path}')
+        return out
+    idx = np.array([int(h[0]) for h in hits])
+    ok = int(ref['meta_n_galaxies']) == fid['n_gal']
     ok &= bool(np.isclose(float(ref['meta_nbar_pix']), fid['nbar_pix'],
                           rtol=1e-14, atol=0))
     out['reg_sample_match'] = np.array(ok)
@@ -609,16 +664,17 @@ def regression_check(cal_dir, label, snapshot, projection, radii, payload,
     for filt in ('Sigma', 'DSigma'):
         for pair in ('mm', 'bm', 'bb', 'em', 'be', 'ee'):
             mine = payload[f'Yx_{pair}_{filt}']
-            theirs = ref[f'Y_{pair}_{filt}']
+            theirs = ref[f'Y_{pair}_{filt}'][idx]
             worst = float(np.max(np.abs(mine / theirs - 1.0)))
             out[f'reg_maxrel_{pair}_{filt}'] = np.array(worst)
-            worst_all = max(worst_all, worst)
+            # max() would drop a NaN silently; a non-finite ratio fails.
+            worst_all = max(worst_all, worst if np.isfinite(worst) else np.inf)
         for pair in ('gm', 'bg', 'eg', 'gg'):
             mine = payload[f'Yx_{pair}_fid_{filt}']
-            theirs = ref[f'Y_{pair}_{filt}']
+            theirs = ref[f'Y_{pair}_{filt}'][idx]
             worst = float(np.max(np.abs(mine / theirs - 1.0)))
             out[f'reg_maxrel_{pair}_{filt}'] = np.array(worst)
-            worst_all = max(worst_all, worst)
+            worst_all = max(worst_all, worst if np.isfinite(worst) else np.inf)
     out['reg_maxrel_all'] = np.array(worst_all)
     passed = ok and worst_all < REGRESSION_RTOL
     out['reg_pass'] = np.array(passed)

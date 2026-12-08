@@ -1,0 +1,75 @@
+# The v2 filter (`DSigma_lensing`) in the cross-correlation programme, z ~ 0.75.
+#
+# C with jackknife errors (make_calibration_factor.py).
+# Predictions: docs/cross_corr/predictions/2026-12-08_dsigma_lensing.md; record:
+# docs/cross_corr/records/dsigma_lensing_record.md.
+#
+# The sample, the snapshots, the grids and the jackknife are those of
+# calibration_z075.yaml; what differs:
+#   - lensing_filter: the lensing-bin average of DeltaSigma is computed, over the bins whose geometric
+#     means are the nine apertures (first edge 0.7406', as the stacker and the DESI x HSC lensing);
+#   - the grid is the bare data grid (no extension beyond 6', reference radii on it), because the bin
+#     edges depend on the whole grid;
+#   - the v1 amplitudes of the same pass are checked against the committed products and not written
+#     (save_filters), so the outputs in data/cross_corr_C/dsigma_lensing/ hold the v2 filter only.
+# No beam: these factors are for the beam-compensated f_gas (user decision, 2026-12-08).
+#
+# Run from scripts/ (see cross_corr/runINT_dsigma_lensing.sh):
+#   python cross_corr/make_calibration_factor.py -p configs/cross_corr/dsigma_lensing/z075.yaml
+
+stack:
+  redshift: 0.75
+  projections: ['yz']
+
+  min_radius: 1.0        # arcmin
+  max_radius: 6.0        # arcmin
+  num_radii: 9           # the data's nine apertures; no extend_max_radius
+  dr_arcmin: 0.75        # v1 filter only (the regression check)
+  upsilon_r0: [1.0]      # on the grid; needed by compute_Y_matrix, not written
+  ytransform_rmax: []
+
+  lensing_filter: true                           # the v2 filter (`DSigma_lensing`)
+  regression_npz_path: '../data/cross_corr_C/'   # committed v1 calibration files
+  save_filters: ['DSigma_lensing']
+
+  n_jk_side: 4           # 4x4 = 16 leave-one-out spatial jackknife patches
+
+  load_field: true
+  save_field: false      # everything needed is already cached
+
+  particle_type_e: 'ionized_gas'   # free electrons
+  particle_type_b: 'baryon'        # gas + stars + BH
+
+  halo_abundance_target: 5.0e-4    # (cMpc/h)^-3, held at the z ~ 0.5 value
+  parent_mass_upper: 5.0e14        # Msun/h
+
+plot:
+  npz_path: '../data/cross_corr_C/dsigma_lensing/'
+  fig_path: '../figures/'
+  fig_name: 'dsigma_lensing_z075'
+  fig_type: 'png'
+
+simulations:
+  - sim_type: 'IllustrisTNG'
+    sims:
+      - name: 'TNG300-1'
+        snapshot: 57
+        redshift: 0.7574
+        n_pixels: 1894
+  - sim_type: 'FLAMINGO'
+    sims:
+      - name: 'L1_m9'
+        snapshot: 62
+        feedback: 'L1_m9'
+        redshift: 0.75
+        n_pixels: 6328
+      - name: 'L1_m9'
+        snapshot: 62
+        feedback: 'fgas-8sigma'
+        redshift: 0.75
+        n_pixels: 6328
+      - name: 'L1_m9'
+        snapshot: 62
+        feedback: 'Jet_fgas-4sigma'
+        redshift: 0.75
+        n_pixels: 6328

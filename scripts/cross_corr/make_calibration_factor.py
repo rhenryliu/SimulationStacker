@@ -56,6 +56,17 @@ convolved independently.
 Nothing in ``src/`` and nothing in ``make_r_profiles.py`` is modified, so
 ``data/r_profiles/*.npz`` remains reproducible bit-for-bit.
 
+**The v2 filter (``DSigma_lensing``)** is off by default.  With
+``stack.lensing_filter: true`` the lensing-bin average of DeltaSigma
+(``rprofiles.build_lensing_kernel``) is computed on the same pass, over the
+bins whose geometric means are the apertures; the grid must then be the bare
+data grid (no extension, reference radii on it), because the edges depend on
+the whole grid.  ``stack.regression_npz_path`` names a directory of committed
+calibration files against which the v1 amplitudes of the pass are checked
+(same fields, same galaxies), and ``stack.save_filters`` lists the filters
+written, so a v2 product holds no v1 arrays.  Without these keys the output
+is unchanged.
+
 Usage
 -----
     cd scripts/
@@ -106,6 +117,9 @@ YT_USABLE_FRACTION = 0.8
 
 #: Tolerance, in arcmin, for locating a reference radius on the aperture grid.
 RADIUS_ATOL = 1e-9
+
+#: Relative tolerance of the regression check against a committed file.
+REGRESSION_RTOL = 1e-9
 
 
 def _pair(a, b):
@@ -232,6 +246,38 @@ def calibration_radii(cfg):
     grid = np.concatenate([base, np.asarray(r0_list + rmax_list, dtype=float)])
     grid = np.unique(np.round(grid, 9))
     return grid, r0_list, rmax_list
+
+
+def lensing_edges_for(cfg, radii):
+    """Lensing bin edges of the v2 filter (``DSigma_lensing``), if requested.
+
+    Args:
+        cfg (dict): The ``stack`` config block.  Uses ``lensing_filter`` and
+            the optional ``lens_edge0`` (inner edge of the first bin, arcmin).
+        radii (np.ndarray): The aperture grid of the run, arcmin.
+
+    Returns:
+        np.ndarray or None: Edges of shape ``(len(radii) + 1,)``, or None when
+        ``lensing_filter`` is off.
+
+    Raises:
+        ValueError: If the grid is not the bare data grid.  The edges depend
+            on the whole grid, so extension bins or off-grid reference radii
+            would silently move the bins away from the data's.
+    """
+    if not cfg.get('lensing_filter', False):
+        return None
+    data_grid = np.linspace(float(cfg.get('min_radius', 1.0)),
+                            float(cfg.get('max_radius', 6.0)),
+                            int(cfg.get('num_radii', 9)))
+    radii = np.asarray(radii, dtype=np.float64)
+    if radii.shape != data_grid.shape or not np.allclose(
+            radii, data_grid, rtol=0, atol=RADIUS_ATOL):
+        raise ValueError(
+            "lensing_filter needs the bare data grid: drop extend_max_radius "
+            "and keep upsilon_r0 and ytransform_rmax on the grid.  Got "
+            f"{radii}.")
+    return rp.lensing_bin_edges(radii, cfg.get('lens_edge0'))
 
 
 # ---------------------------------------------------------------------------
@@ -420,7 +466,10 @@ def build_filters(Ymat, radii, r0_list, rmax_list, f_b):
     n_rad = len(radii)
     out = {}
 
-    for base in ('Sigma', 'DSigma'):
+    bases = ['Sigma', 'DSigma']
+    if rp.LENSING_FILTER in Ymat['Y']:
+        bases.append(rp.LENSING_FILTER)
+    for base in bases:
         out[base] = {
             'Y': dict(Ymat['Y'][base]),
             'Y_jk': dict(Ymat['Y_jk'][base]),
@@ -561,6 +610,64 @@ def term_b_diagnostic(Y, f_b):
             'B_residual': measured - predicted}
 
 
+def regression_against_reference(ref_dir, label, snapshot, projection, radii,
+                                 filters, n_gal, nbar_pix, verbose=True):
+    """Compare this pass's v1 amplitudes with a committed calibration file.
+
+    Confirms that the fields, the galaxy catalogue and the kernels of this
+    pass are those of the committed run, so amplitudes of another filter
+    computed on the same pass are like for like.  Apertures are matched by
+    value; every aperture of this run must be on the reference grid.
+
+    Args:
+        ref_dir (pathlib.Path): Directory of the committed
+            ``calibration_*.npz``.
+        label (str): Run label.
+        snapshot (int): Snapshot.
+        projection (str): Projection.
+        radii (np.ndarray): Aperture grid of this run, arcmin.
+        filters (dict): Output of :func:`build_filters`.
+        n_gal (int): SHAM sample size of this run.
+        nbar_pix (float): Mean galaxies per pixel of this run.
+        verbose (bool, optional): Print the result.
+
+    Returns:
+        dict: ``reg_reference``, ``reg_sample_match``, ``reg_maxrel`` and
+        ``reg_pass``.
+    """
+    path = Path(ref_dir) / f'calibration_{label}_{snapshot}_{projection}.npz'
+    out = {'reg_reference': str(path), 'reg_pass': False}
+    if not path.exists():
+        if verbose:
+            print(f'    REGRESSION: reference {path} missing')
+        return out
+    ref = np.load(path, allow_pickle=True)
+    hits = [np.flatnonzero(np.abs(ref['radii'] - R) <= RADIUS_ATOL)
+            for R in radii]
+    ok = all(h.size == 1 for h in hits)
+    ok &= int(ref['meta_n_galaxies']) == n_gal
+    ok &= bool(np.isclose(float(ref['meta_nbar_pix']), nbar_pix,
+                          rtol=1e-14, atol=0))
+    out['reg_sample_match'] = bool(ok)
+    worst = np.inf
+    if ok:
+        idx = np.array([int(h[0]) for h in hits])
+        worst = 0.0
+        for filt in ('Sigma', 'DSigma'):
+            for (a, b), values in filters[filt]['Y'].items():
+                theirs = ref[f'Y_{a}{b}_{filt}'][idx]
+                rel = float(np.max(np.abs(values / theirs - 1.0)))
+                # max() would drop a NaN silently; a non-finite ratio fails.
+                worst = max(worst, rel if np.isfinite(rel) else np.inf)
+    out['reg_maxrel'] = worst
+    out['reg_pass'] = bool(ok and worst < REGRESSION_RTOL)
+    if verbose:
+        print(f'    REGRESSION vs {path.name}: sample match {ok}, worst '
+              f'relative difference {worst:.2e} -> '
+              f'{"PASS" if out["reg_pass"] else "FAIL"}', flush=True)
+    return out
+
+
 # ---------------------------------------------------------------------------
 # Per-simulation driver
 # ---------------------------------------------------------------------------
@@ -603,6 +710,7 @@ def process_simulation(sim_type, sim_entry, cfg, out_dir, verbose=True):
     target = float(cfg.get('halo_abundance_target', 5e-4))
     parent_upper = cfg.get('parent_mass_upper', 5e14)
     parent_upper = None if parent_upper is None else float(parent_upper)
+    lensing_edges = lensing_edges_for(cfg, radii)
 
     if verbose:
         print(f'\n{"=" * 70}')
@@ -614,6 +722,9 @@ def process_simulation(sim_type, sim_entry, cfg, out_dir, verbose=True):
         print(f'  {len(radii)} apertures {radii.min():.3f}-{radii.max():.3f} '
               f'arcmin')
         print(f"  Upsilon R0 = {r0_list}, Y-transform Rmax = {rmax_list}")
+        if lensing_edges is not None:
+            print(f'  {rp.LENSING_FILTER} bin edges = '
+                  f'{np.round(lensing_edges, 4)} arcmin')
 
     # Resolution guard: every aperture, including the reference radii, must be
     # resolved before any field is loaded.
@@ -649,10 +760,24 @@ def process_simulation(sim_type, sim_entry, cfg, out_dir, verbose=True):
         # point avoids appending a redundant aperture.
         Ymat = rp.compute_Y_matrix(deltas, pixel_arcmin, radii=radii, dr=dr,
                                    r0=float(r0_list[0]), nbar_pix=nbar_pix,
-                                   n_jk_side=n_jk_side)
+                                   n_jk_side=n_jk_side,
+                                   lensing_edges=lensing_edges)
         del deltas
 
         filters = build_filters(Ymat, radii, r0_list, rmax_list, f_b)
+
+        reg = {}
+        if cfg.get('regression_npz_path') is not None:
+            reg = regression_against_reference(
+                cfg['regression_npz_path'], label, snapshot, projection,
+                radii, filters, n_gal, nbar_pix, verbose=verbose)
+        keep = cfg.get('save_filters')
+        if keep is not None:
+            missing = [f for f in keep if f not in filters]
+            if missing:
+                raise KeyError(f'save_filters names filters that were not '
+                               f'computed: {missing}')
+            filters = {f: filters[f] for f in keep}
 
         meta = {
             'label': label,
@@ -674,6 +799,9 @@ def process_simulation(sim_type, sim_entry, cfg, out_dir, verbose=True):
             'filters': np.array(sorted(filters), dtype=object),
             'gas_fields': np.array(GAS_FIELDS, dtype=object),
         }
+        meta.update(reg)
+        if lensing_edges is not None:
+            meta['lensing_edges'] = lensing_edges
 
         payload = flatten_for_npz(filters, radii, f_b, meta)
 

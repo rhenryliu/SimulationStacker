@@ -12,6 +12,7 @@ The kernels are
     W_ann(k; R1, R2)  = 2 [R2 J1(kR2) - R1 J1(kR1)] / (k (R2^2 - R1^2))
     W_DSigma(k; R)    = W_disk(k; R) - W_ann(k; R, R + dr)
     W_Upsilon(k; R)   = W_DSigma(k; R) - (R0/R)^2 W_DSigma(k; R0)
+    W_DSigma_lensing(k; a, b) = 2 int_a^b J2(kR) R dR / (b^2 - a^2)
 
 Both W_disk and W_ann tend to 1 as k tends to 0 (since J1(x) -> x/2), so the
 compensated combinations vanish there.  That is the formal statement of why
@@ -34,10 +35,11 @@ All radii and wavenumbers must share reciprocal units: pass ``k`` in
 
 from __future__ import annotations
 
+import math
 from typing import Optional
 
 import numpy as np
-from scipy.special import j1
+from scipy.special import j0, j1
 
 #: Below this value of ``x = kR`` the series expansion of ``2 J1(x)/x`` is used
 #: instead of the direct ratio, which loses precision as x -> 0.
@@ -168,6 +170,52 @@ def w_upsilon(k: np.ndarray, R: float, dr: float, r0: float) -> np.ndarray:
     if not r0 > 0:
         raise ValueError(f"r0 must be positive, got {r0!r}.")
     return w_dsigma(k, R, dr) - (r0 / R) ** 2 * w_dsigma(k, r0, dr)
+
+
+def w_dsigma_lensing(k: np.ndarray, a: float, b: float) -> np.ndarray:
+    """Transform of the lensing-bin average of DeltaSigma over ``[a, b]``.
+
+    The local ``DeltaSigma(R) = Sigma_bar(<R) - Sigma(R)`` has the transform
+    ``W_disk(k; R) - J0(kR) = J2(kR)``, and a lensing measurement reports its
+    area-weighted mean over a radial bin, so
+
+        W(k; a, b) = 2 / (b^2 - a^2) * int_a^b J2(kR) R dR
+                   = 2 [f(kb) - f(ka)] / (k^2 (b^2 - a^2)),
+        f(x) = -2 J0(x) - x J1(x).
+
+    This is the continuum transform of ``filters.delta_sigma_lensing_weights``
+    (the ``'DSigma_lensing'`` filter).  It vanishes at ``k = 0``, as
+    ``k^2 (a^2 + b^2) / 16``.
+
+    Args:
+        k (np.ndarray): Wavenumbers.
+        a (float): Inner bin edge.
+        b (float): Outer bin edge.
+
+    Returns:
+        np.ndarray: Kernel transform evaluated at ``k``.
+
+    Raises:
+        ValueError: If the edges are not positive and increasing.
+    """
+    if not 0 < a < b:
+        raise ValueError(f"Need 0 < a < b, got a={a!r}, b={b!r}.")
+    k = np.asarray(k, dtype=np.float64)
+    out = np.empty_like(k)
+    # f(kb) - f(ka) cancels to O(x^4) as x -> 0, so below x = k b = 0.5 the
+    # power series f(x) = -2 + sum_{n>=2} c_n (x/2)^(2n),
+    # c_n = 2 (-1)^n (n - 1) / (n!)^2, is summed term by term instead.
+    small = k * b < 0.5
+    ks = k[small]
+    series = np.zeros_like(ks)
+    for n in range(2, 9):
+        c_n = 2.0 * (-1.0) ** n * (n - 1) / math.factorial(n) ** 2
+        series += c_n * (ks / 2.0) ** (2 * n - 2) * (b ** (2 * n) - a ** (2 * n)) / 4.0
+    out[small] = 2.0 * series / (b ** 2 - a ** 2)
+    kl = k[~small]
+    f = lambda x: -2.0 * j0(x) - x * j1(x)
+    out[~small] = 2.0 * (f(kl * b) - f(kl * a)) / (kl ** 2 * (b ** 2 - a ** 2))
+    return out
 
 
 def aperture_kernel_ft(k: np.ndarray, R: float, filter_type: str,

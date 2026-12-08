@@ -58,8 +58,10 @@ from typing import Dict, Optional, Sequence, Tuple
 import numpy as np
 import scipy.fft
 
+from filters import delta_sigma_lensing_weights
 from halos import select_halos
 from tools import hist2d_numba_seq
+from utils import bins_from_geomean_monotonic
 
 # All transforms go through scipy.fft with workers=-1 rather than numpy.fft,
 # which is single-threaded.  Several of the cached production grids have large
@@ -78,6 +80,10 @@ BASE_FILTERS: Tuple[str, ...] = ('Sigma', 'DSigma')
 
 #: All filters reported.
 FILTERS: Tuple[str, ...] = ('Sigma', 'DSigma', 'Upsilon')
+
+#: The lensing-bin average of DeltaSigma (``filters.delta_sigma_lensing_weights``),
+#: computed only when lensing bin edges are passed to :func:`compute_Y_matrix`.
+LENSING_FILTER: str = 'DSigma_lensing'
 
 #: Nine linear aperture bins over 1'-6', matching the existing pipeline.
 APERTURES_ARCMIN: np.ndarray = np.linspace(1.0, 6.0, 9)
@@ -298,6 +304,83 @@ def build_aperture_kernel(n_pixels: int, pixel_arcmin: float, R: float,
         stamp[annulus] = -1.0 / (pix_area * n_ann)
     else:  # 'Sigma'
         stamp[annulus] = +1.0 / (pix_area * n_ann)
+
+    kernel = np.zeros((n_pixels, n_pixels), dtype=np.float64)
+    idx = np.arange(-half, half + 1) % n_pixels
+    kernel[np.ix_(idx, idx)] = stamp
+    return kernel
+
+
+def lensing_bin_edges(radii: Sequence[float],
+                      edge0: Optional[float] = None) -> np.ndarray:
+    """Lensing bin edges whose geometric means are the aperture radii.
+
+    Built exactly as ``SimulationStacker.stack_on_array`` builds them for the
+    ``'DSigma_lensing'`` filter (``utils.bins_from_geomean_monotonic`` with
+    ``pick='geom'``), so the map-level kernel averages over the same bins as
+    the stacks.  The edges depend on the whole radius grid: the data's nine
+    apertures over 1'-6' give a first edge of 0.7406'.
+
+    Args:
+        radii (sequence): Aperture radii, positive and increasing.
+        edge0 (float, optional): Inner edge of the first bin.  Defaults to
+            None: picked from the grid.
+
+    Returns:
+        np.ndarray: Edges, shape ``(len(radii) + 1,)``.
+
+    Raises:
+        ValueError: If there are fewer than three radii or the outer edge
+            runs away from the largest radius (the stacker's guard).
+    """
+    radii = np.asarray(radii, dtype=np.float64)
+    if len(radii) < 3:
+        raise ValueError(f"{LENSING_FILTER} needs >= 3 radii, got {radii}.")
+    edges = bins_from_geomean_monotonic(radii, bins0=edge0, pick='geom')[0]
+    if not np.isfinite(edges[-1]) or edges[-1] > 1.5 * radii.max():
+        raise ValueError(
+            f"{LENSING_FILTER} needs radii whose geometric-mean bins stay "
+            f"near the largest radius; got edges {edges}.")
+    return edges
+
+
+def build_lensing_kernel(n_pixels: int, pixel_arcmin: float, a: float,
+                         b: float) -> np.ndarray:
+    """Build the periodic kernel of the lensing-bin average of DeltaSigma.
+
+    The weights are ``filters.delta_sigma_lensing_weights`` for the single bin
+    ``[a, b]``, centred on a pixel centre (zero offset): each pixel counts by
+    the exact fraction of its area inside every radius of the bin.  They carry
+    the same ``1/pixArea`` normalization as :func:`build_aperture_kernel` and
+    sum to zero (compensated).  The stacker centres the same weights on each
+    halo's true position instead; on a map the kernel can only sit on the
+    pixel that holds the galaxy.
+
+    Args:
+        n_pixels (int): Number of pixels per side of the (square) map.
+        pixel_arcmin (float): Angular size of one pixel, in arcmin.
+        a (float): Inner bin edge, in arcmin.
+        b (float): Outer bin edge, in arcmin.
+
+    Returns:
+        np.ndarray: Kernel of shape ``(n_pixels, n_pixels)``, dtype float64.
+
+    Raises:
+        ValueError: If the edges are not positive and increasing, or the
+            kernel support does not fit inside the periodic box.
+    """
+    if not 0 < a < b:
+        raise ValueError(f"Need 0 < a < b, got a={a!r}, b={b!r}.")
+    if not pixel_arcmin > 0:
+        raise ValueError(f"pixel_arcmin must be positive, got {pixel_arcmin!r}.")
+
+    half = int(np.ceil(b / pixel_arcmin))
+    if 2 * half + 1 > n_pixels:
+        raise ValueError(
+            f"Outer edge b={b:.3f}' needs a stamp of {2*half+1} pixels, "
+            f"which does not fit in an {n_pixels}-pixel periodic box."
+        )
+    stamp = delta_sigma_lensing_weights(half, pixel_arcmin, np.array([a, b]))[0]
 
     kernel = np.zeros((n_pixels, n_pixels), dtype=np.float64)
     idx = np.arange(-half, half + 1) % n_pixels
@@ -680,7 +763,8 @@ def compute_Y_matrix(deltas: Dict[str, np.ndarray],
                      nbar_pix: Optional[float] = None,
                      galaxy_key: str = 'g',
                      n_jk_side: int = N_JK_SIDE,
-                     verbose: bool = False) -> dict:
+                     verbose: bool = False,
+                     lensing_edges: Optional[Sequence[float]] = None) -> dict:
     """Compute every filtered cross-amplitude and its jackknife realizations.
 
     For each base filter and aperture, the routine correlates each field with
@@ -720,6 +804,11 @@ def compute_Y_matrix(deltas: Dict[str, np.ndarray],
             :data:`N_JK_SIDE`.
         verbose (bool, optional): If True, print progress per aperture.
             Defaults to False.
+        lensing_edges (sequence, optional): Lensing bin edges in arcmin, shape
+            ``(n_radii + 1,)`` (:func:`lensing_bin_edges`).  When given, the
+            :data:`LENSING_FILTER` amplitudes are computed as well, aperture
+            ``i`` averaging over ``[lensing_edges[i], lensing_edges[i+1]]``.
+            Defaults to None: only the base filters and ``Upsilon``.
 
     Returns:
         dict: With keys
@@ -777,16 +866,31 @@ def compute_Y_matrix(deltas: Dict[str, np.ndarray],
     # Per-filter, per-pair block sums: shape (n_radii_for_filter, n_jk).
     raw: Dict[str, Dict[Tuple[str, str], np.ndarray]] = {}
     filter_radii = {'Sigma': list(radii), 'DSigma': ds_radii}
+    filters_run = list(BASE_FILTERS)
+    if lensing_edges is not None:
+        lensing_edges = np.asarray(lensing_edges, dtype=np.float64)
+        if lensing_edges.shape != (len(radii) + 1,):
+            raise ValueError(
+                f"lensing_edges must have shape ({len(radii) + 1},), one more "
+                f"than the radii; got {lensing_edges.shape}.")
+        filter_radii[LENSING_FILTER] = list(radii)
+        filters_run.append(LENSING_FILTER)
 
     spectra = {k: scipy.fft.rfft2(deltas[k], workers=_FFT_WORKERS)
                for k in keys}
 
-    for filt in BASE_FILTERS:
+    for filt in filters_run:
         rad_list = filter_radii[filt]
         raw[filt] = {p: np.empty((len(rad_list), n_jk), dtype=np.float64)
                      for p in pairs}
         for ir, R in enumerate(rad_list):
-            kern = build_aperture_kernel(n_pixels, pixel_arcmin, R, filt, dr)
+            if filt == LENSING_FILTER:
+                kern = build_lensing_kernel(n_pixels, pixel_arcmin,
+                                            lensing_edges[ir],
+                                            lensing_edges[ir + 1])
+            else:
+                kern = build_aperture_kernel(n_pixels, pixel_arcmin, R, filt,
+                                             dr)
             k_zero = float(kern[0, 0])
             kspec = kernel_spectrum(kern)
             del kern
@@ -807,7 +911,7 @@ def compute_Y_matrix(deltas: Dict[str, np.ndarray],
     # Reduce to full-map amplitudes and jackknife realizations.
     Y: Dict[str, Dict[Tuple[str, str], np.ndarray]] = {}
     Y_jk: Dict[str, Dict[Tuple[str, str], np.ndarray]] = {}
-    for filt in BASE_FILTERS:
+    for filt in filters_run:
         Y[filt] = {}
         Y_jk[filt] = {}
         for p in pairs:

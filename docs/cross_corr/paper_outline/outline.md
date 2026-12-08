@@ -1,7 +1,8 @@
 # The baryon–matter cross-correlation from kSZ-to-lensing ratios: paper outline
 
-*Draft outline, 2026-12-06, written for R. H. Liu to read before drafting. Not a record and not a decision: numbers
-are quoted as of 2026-12-06 from the files named in square brackets (key in Appendix A), and anything marked
+*Draft outline, 2026-12-06, written for R. H. Liu to read before drafting; updated 2026-12-08 so that every
+filtered quantity uses the v2 filter (`DSigma_lensing`), as the data do. Not a record and not a decision: numbers
+are quoted as of 2026-12-08 from the files named in square brackets (key in Appendix A), and anything marked
 **[RESULT]** or **[CITE: …]** does not exist yet. The main open choices are in §5 and §9. The
 cross-correlation programme's own vocabulary (routes, conventions, gates, D- and O- codes) is explained where it
 first appears and collected in Appendix B. Pointers in parentheses name where a number or derivation lives:
@@ -9,9 +10,8 @@ first appears and collected in Appendix B. Pointers in parentheses name where a 
 `programme_synthesis.md` and the "weighting explainer" is `docs/mstar_weighting/README.md`. None is needed to
 follow the text.*
 
-Figures F1–F5 are made by `scripts/cross_corr/plot_paper_outline.py` (plotting only, from stored products; run from
-`scripts/`), which checks each against a number in a record and writes the plotted values to `[F]`. F6 is the
-weighting explainer's figure; F7 is DESIxHSC-Lensing's.
+Figures F1–F7 are made by `scripts/cross_corr/plot_paper_outline.py` (plotting only, from stored products; run from
+`scripts/`), which checks each against a number in a record and writes the plotted values to `[F]`.
 
 ---
 
@@ -27,12 +27,13 @@ weighting explainer's figure; F7 is DESIxHSC-Lensing's.
    the galaxies' bias cancels (§2.2, §2.7). Strictly it is nearly $x^{\rm T}$, the same ratio taken against the
    total matter instead of the dark matter (§2.1).
 4. **"Nearly" is one factor, $C$, measured in simulations.** $C=1$ exactly if the galaxies are connected to the gas
-   only through the matter field ("mediation", §2.3). In four runs $C\approx1.1$ at $1'$ and $\approx1.0$ by $6'$
-   (§4), and weighting the galaxies by $M_*^{2/3}$ brings it closer to 1 (§6.2).
+   only through the matter field ("mediation", §2.3). In four runs at $z\approx0.5$, $C$ = 1.12–1.16 at $1'$ and
+   0.99–1.03 at $6'$ (§4), and weighting the galaxies by $M_*^{2/3}$ brings it closer to 1 (§6.2).
 5. **The kSZ sees electrons; $S$ needs all baryons.** The step between them is a second simulation input, large and
    model-dependent at small apertures. How to present it is the main open decision (§5).
 6. **Applied to DESI** (BGS and four LRG bins), this gives $x$ per aperture and $S$ at the wavenumbers each aperture
-   probes (§7). Not done yet: $C$ must first be recomputed with the data's filter and beam (§9).
+   probes (§7). Not done yet. The simulation factors now exist for the data's filter, without the beam, so they
+   apply to the beam-compensated $f_{\rm gas}$ of BGS and LRG bin 1 (§6.1, §9).
 
 ---
 
@@ -43,11 +44,11 @@ used here (F3), and the suppression is set at leading order by how well the bary
 $x = P_{bm}/P_{mm}$. We show that the ratio of a velocity-weighted kSZ stack to the galaxy–galaxy lensing of the
 same galaxies, the $f_{\rm gas}$ measured in arXiv:2609.22466, measures a filtered $x$ up to one
 simulation-calibrated factor $C$, which is exactly 1 when the galaxies' correlation with the gas runs through the
-matter field. In TNG300-1 and three FLAMINGO feedback variants at $0.26\le z\le1$, $C\approx1.1$ at $1'$ and
-$\approx1.0$ by $6'$, with a few per cent spread between runs; a 6 per cent error on $C$ is 1.9 per cent on the
-suppression. We split $C-1$ into a filter-window term and a genuine mediation failure, and show that weighting
-galaxies by $M_*^{2/3}$ halves the latter. Applied to DESI BGS and four LRG bins:
-**[RESULT: $x^{\rm T}_{\mathcal F}(R)$ and $S(k)$]**.
+matter field. In TNG300-1 and three FLAMINGO feedback variants at $0.5\le z\le1$, $C$ = 1.07–1.18 at $1'$ and
+0.99–1.03 at $6'$, with a 4–5 per cent spread between runs (8 per cent at $z\approx0.3$); a 6 per cent error on $C$
+is 1.9 per cent on the suppression. We split $C-1$ into a filter-window term and a genuine mediation failure, and
+show that weighting galaxies by $M_*^{2/3}$ halves the latter. Applied to DESI BGS and four LRG bins: **[RESULT:
+$x^{\rm T}_{\mathcal F}(R)$ and $S(k)$]**.
 
 *Note on the draft abstract: "one factor $C$" takes the baryon framing of §5 for granted. The
 electron-to-baryon step and the beam are simulation inputs too (§5, §6.1), and the abstract does not say so.*
@@ -91,7 +92,7 @@ total-matter quantities (superscript T), and those are what the paper uses.
 | $P_{\alpha\beta}(k)$ | cross-power spectrum of $\delta_\alpha$ and $\delta_\beta$ (the auto-spectrum if $\alpha=\beta$), all in the same hydrodynamic run |
 | $P^{\rm DMO}(k)$ | matter power spectrum of the matching gravity-only (dark-matter-only) run |
 | $r_{bm}(k)$ | $P_{bm}/\sqrt{P_{bb}P_{mm}}$, the correlation coefficient of baryons and dark matter |
-| $\mathcal F$, $R$ | a filter and its aperture. In the simulation sections the filter is the v1 filter (`DSigma`): the mean inside $R$ minus the mean in the ring $[R, R+0.75']$, written $\Delta\Sigma(R)$. The data use the v2 filter (`DSigma_lensing`): that $\Delta\Sigma$ averaged over annuli matched to the lensing bins |
+| $\mathcal F$, $R$ | a filter and its aperture. Throughout, in the simulations and in the data, the filter is the v2 filter (`DSigma_lensing`): the local $\Delta\Sigma$ (the mean inside a radius minus the value at that radius) averaged over the lensing bin whose geometric mean is $R$. It is written $\Delta\Sigma(R)$ (§3) |
 | $Y_{\alpha\beta}(R)$ | "filtered amplitude": filter the map of $\delta_\alpha$ at aperture $R$, multiply by the map of $\delta_\beta$, average over the map. For $\alpha=g$ this is exactly the stack of the filtered $\beta$ map on the galaxies, so $Y_{ge}$ is the kSZ stack and $Y_{gt}$ the lensing $\Delta\Sigma$, each in units of its field's mean |
 | $d\mu_R$ | $(k\,dk/2\pi)\,\hat K_R(k)$, with $\hat K_R$ the filter's kernel in Fourier space ($\hat W_R$ in the formalism): the weight the filter gives each wavenumber. Then $Y_{\alpha\beta}(R)=\int d\mu_R\,P_{\alpha\beta}$. It changes sign with $k$ for any compensated filter |
 | $x(k)$, $x_{\mathcal F}(R)$ | $P_{bm}/P_{mm}$, one value per wavenumber; and $Y_{bm}/Y_{mm}$, one value per aperture, which is what a stack can deliver (§2.5 relates them) |
@@ -112,7 +113,7 @@ $$
   \frac{P_{tt}}{P_{mm}} = (f_m+f_bx)^2 + f_b^2(1-r_{bm}^2)\frac{P_{bb}}{P_{mm}},\qquad x=\frac{P_{bm}}{P_{mm}} .
   $$
   If the baryons traced the dark matter, $x=1$ and the ratio is 1; feedback spreads the gas and lowers $x$ (the
-  filtered $x$ for $\Delta\Sigma$ is about 0.56 at $1'$ and 0.92 at $6'$ at $z\approx0.5$, formalism §9.1). The
+  filtered $x^{\rm T}$ is 0.48–0.70 at $1'$ and 0.81–0.97 at $6'$ in the four runs at $z\approx0.5$, `[DL]`). The
   second term is the part of the baryon field uncorrelated with the dark matter; it is at worst $2.9\times10^{-3}$
   in the runs (synthesis §III.E) and is dropped.
 - $B(k)$ is the **back-reaction**: how much the dark matter itself has moved in response to the baryons, relative
@@ -127,7 +128,7 @@ S = B\,\frac{f_m^2}{(1-f_bx^{\rm T})^2} ,
 $$
 with no theory spectrum. The records call the dark-matter version **Convention C** and the total-matter version
 **Convention T**. This paper uses Convention T; a few stored products exist only in Convention C, and the captions
-say so (the calibration factor differs between the two by at most 0.0052, Appendix B). The letter C in
+say so (the calibration factor differs between the two by at most 0.0077, Appendix B). The letter C in
 "Convention C", and in "Gate C" of Appendix B, has nothing to do with the calibration factor $C$ of §2.2.
 
 Both relations also hold for the filtered amplitudes, aperture by aperture, with $x\to x_{\mathcal F}$ and
@@ -178,9 +179,10 @@ $$
 $x_{\mathcal F}=\int d\mu_R\,P_{mm}\,x\,/\int d\mu_R\,P_{mm}$. Because the weight changes sign, the wavenumbers
 an aperture probes are defined on its running integral from 0 up to $k$: the **response range** $k_{05}$–$k_{95}$
 is where that passes from 5 to 95 per cent of its total, and the **effective wavenumber** $k_{\rm eff}$ ($k_{50}$
-in the records) is where it reaches half. For $\Delta\Sigma(1')$ at $z\approx0.5$ the response range is about
-1.8–7.4 $h\,{\rm Mpc}^{-1}$, and larger apertures probe lower $k$. Reading $x_{\mathcal F}(R)$ as
-$x(k_{\rm eff})$ leaves a **window residual** of $+0.8$ to $+1.7$ per cent for $\Delta\Sigma$ `[R2]`.
+in the records) is where it reaches half. For $\Delta\Sigma(1')$ at $z\approx0.5$ the response range is
+2.1–9.1 $h\,{\rm Mpc}^{-1}$ with $k_{\rm eff}=5.7$, and for $\Delta\Sigma(6')$ it is 0.4–1.6 with
+$k_{\rm eff}=1.1$. Reading $x_{\mathcal F}(R)$ as $x(k_{\rm eff})$ leaves a **window residual** of $+0.6$ to
+$+1.4$ per cent at $z\approx0.5$ `[DL]`.
 
 **2.6 The $f_b$ lever.** $\delta S/S = 2f_b\,\delta x^{\rm T}/(1-f_bx^{\rm T})\approx0.37\,\delta x^{\rm T}$,
 with $\delta x^{\rm T}$ an absolute error; a fractional error on $C$ is the same fractional error on $x^{\rm T}$.
@@ -235,13 +237,18 @@ That gap is §5.
   from $\delta_t = f_m\delta_m + f_b\delta_b$ (for example $Y_{gt}=f_mY_{gm}+f_bY_{gb}$). Errors are from 16
   jackknife regions of the map, with every ratio formed per jackknife realization. $f_b$ is taken from the map
   means, never the header.
-- **Filters.** All simulation results here use the **v1 filter (`DSigma`)**, written $\Delta\Sigma(R)$, at the
-  data's apertures of $1'$–$6'$; the simulated curves continue beyond $6'$ (grey in the figures). Other kernels were
-  tried and none does better (the programme's filter decision, D-10): $\Upsilon(R_0=1')$, which is $\Delta\Sigma$
-  with the centre inside $R_0$ removed, is kept as a cross-check; the Park et al. transform (the records' "$Y$
-  transform", unrelated to $Y_{\alpha\beta}$) and a difference-of-Gaussians kernel were dropped (O-02). **The data
-  use the v2 filter (`DSigma_lensing`)**, the same $\Delta\Sigma$ averaged over annuli matched to the lensing bins,
-  so the calibration must be redone with it (§9).
+- **Filter.** Every filtered quantity here, simulated or measured, uses the **v2 filter (`DSigma_lensing`)**,
+  written $\Delta\Sigma(R)$: the area-weighted mean of the local $\Delta\Sigma$ over the lensing bin whose geometric
+  mean is $R$. The nine apertures are the data's, $1'$–$6'$, and the bin edges run from $0.74'$ to $6.34'$, as in
+  the lensing measurement. Three choices go with it (D-24, yours of 2026-12-08):
+  - no beam in the simulated amplitudes, since they are for the beam-compensated $f_{\rm gas}$ (§6.1);
+  - no 0.25′ stamps, which the measurement applies to the beamed kSZ only and which the beam compensation absorbs;
+  - the kernel sits on the pixel that holds each galaxy, where the production stacks use its exact position.
+    Checked against the production stacker on TNG300-1: the ratios that enter $C$ differ by at most 0.18 per cent,
+    a third of the jackknife error `[DL]`.
+
+  Side studies made before the filter changed ($\Upsilon$, the Park et al. transform, a difference-of-Gaussians
+  kernel; D-10, O-02) were not repeated.
 
 ---
 
@@ -249,47 +256,52 @@ That gap is §5.
 
 ![F1](img/fig1_calibration_C.png)
 
-**F1.** $C^{\rm T}_{\mathcal F}(R)$ for the v1 filter (`DSigma`), Convention T, at the four slices. Solid: baryons,
-with the 16-region jackknife band (mostly thinner than the line). Dashed: electrons. Grey: beyond the data's $6'$.
-`[F]`
+**F1.** $C^{\rm T}_{\mathcal F}(R)$, Convention T, at the four slices. Solid: baryons, with the 16-region jackknife
+band (mostly thinner than the line). Dashed: electrons. `[F]`
 
-- **$C$ is near 1 and falls with aperture.** At $z\approx0.5$, $C^{\rm T}(1')$ = 1.106–1.167 and
-  $C^{\rm T}(6')$ = 0.993–1.028 across the four runs `[F]`. Setting $C=1$ would recover 0.92–0.98 of the true $x$
-  (Route A with its own calibration factor set to 1: 1.39–1.54) `[R2]`.
-- **The runs agree well enough for one fixed calibration.** The programme's criterion for this ("Gate A":
-  cross-run scatter of $C$ below about 10 per cent) is met: the scatter across the four runs is 4.7 per cent for
-  $\Delta\Sigma$, and the two codes at fiducial feedback (TNG300-1, FLAMINGO fiducial) agree to 1.3 per cent
-  (README §3, `[R2]`).
-- **Redshift.** At $1'$ from $z\approx0.5$ to 0.75 to 1.0: TNG300-1 1.113 → 1.062 → 1.048, FLAMINGO fiducial 1.106
-  → 1.075 → 1.056, but fgas−8σ stays at 1.158–1.169 `[F]`. The spread between feedback models does not shrink
-  with redshift.
-- **Low redshift.** At $z\approx0.26/0.30$, TNG300-1 (1.245) and FLAMINGO fiducial (1.137) differ by 7–9 per cent
-  at $1'$. Repeating both slices with both SHAM densities shows that the gap belongs to the slice, not to the galaxy
-  sample, and it is absent for electrons (O-06). One untested candidate is that the two codes' snapshots are at
-  different redshifts, 0.26 against 0.30 (O-22).
+- **$C$ is near 1, and from $z\approx0.5$ upwards it reaches 1 by $6'$.** At $z\approx0.5$, $C(1')$ = 1.121–1.164
+  and $C(6')$ = 0.994–1.031 across the four runs `[F]`. Setting $C=1$ would recover 0.91–0.97 of the true $x$,
+  averaged over the apertures `[DL]`.
+- **The four runs scatter by a few per cent; the two codes agree less well at the smallest aperture.** The
+  programme's criterion for one fixed calibration ("Gate A": cross-run scatter of $C$ below about 10 per cent) is
+  met at every slice: 4.7 per cent at $z\approx0.5$, 4.6 and 4.4 at $z\approx0.75$ and $1.0$, 8.1 at
+  $z\approx0.26/0.30$. The two codes at fiducial feedback (TNG300-1, FLAMINGO fiducial) differ by 4.1 per cent at
+  $1'$ at $z\approx0.5$ and by 1.2 per cent or less from $1.6'$ outwards; at $z\approx0.75$ and $1.0$ they agree to
+  1.1 and 1.0 per cent at every aperture `[DL]`. Gate A was passed (D-18) before the filter changed; whether its
+  verdict stands as stated is yours to decide (§9).
+- **Redshift.** At $1'$ from $z\approx0.5$ to 0.75 to 1.0: TNG300-1 1.164 → 1.096 → 1.074, FLAMINGO fiducial 1.121
+  → 1.101 → 1.082 and Jet 1.148 → 1.132 → 1.122, while fgas−8σ rises, 1.155 → 1.178 → 1.183 `[F]`. The spread
+  between feedback models does not shrink with redshift.
+- **Low redshift.** At $z\approx0.26/0.30$, TNG300-1 (1.254) and FLAMINGO fiducial (1.105) differ by 13 per cent
+  at $1'$ and 5 per cent at $1.6'$, and by less than 2 per cent beyond. The gap belongs to the slice, not to the
+  galaxy sample: with the other SHAM density it is 10 per cent at $1'$ there, against 4 per cent at $z\approx0.5$
+  with either density (the unweighted curves of F6). For electrons it is 4 per cent `[DL]`. The FLAMINGO curves
+  are not monotonic at this redshift: they peak near $1.6'$–$3'$, and the strong-feedback runs are still at
+  1.07–1.10 at $6'$. Two things are unchecked: the two codes' snapshots are at different redshifts, 0.26 against
+  0.30 (O-22), and the $1'$ aperture here responds out to $14\,h\,{\rm Mpc}^{-1}$, where the runs' resolution may
+  matter.
 - **$C$ depends on the feedback model, and no simple rule removes that.** A straight line $C(x)$ through the three
-  FLAMINGO variants mispredicts TNG300-1 (O-03). So the spread between runs is carried as an uncertainty on $C$ (a
-  prior width, D-14) rather than corrected.
-
+  FLAMINGO variants mispredicted TNG300-1 when this was tested (O-03; before the filter changed, not repeated). So
+  the spread between runs is carried as an uncertainty on $C$ (a prior width, D-14) rather than corrected.
 ![F2](img/fig2_Ck_split.png)
 
-**F2.** Left: $C(k)$ of the fiducial SHAM sample (the slice table's density), Convention C (the only one stored;
-Convention T agrees to 1 per cent over $1\le k\le7.5\,h\,{\rm Mpc}^{-1}$, `[R3A]`); grey, the $k_{05}$–$k_{95}$
-response range of $\Delta\Sigma(1')$. Right: the split $C_{\mathcal F}=W_{\mathcal F}M_{\mathcal F}$ for
-$\Delta\Sigma$, Convention T: mediation $M$ (solid), window $W$ (dashed). Top $z\approx0.5$, bottom
-$z\approx0.26/0.30$. `[F]`, `[R3A]`
+**F2.** Left: $C(k)$ of the fiducial SHAM sample (the slice table's density), Convention C (it does not depend on
+the filter; Convention T agrees to 1 per cent over $1\le k\le7.5\,h\,{\rm Mpc}^{-1}$, `[R3A]`); grey, the
+$k_{05}$–$k_{95}$ response range of $\Delta\Sigma(1')$. Right: the split
+$C_{\mathcal F}=W_{\mathcal F}M_{\mathcal F}$, Convention T: mediation $M$ (solid), window $W$ (dashed). Top
+$z\approx0.5$, bottom $z\approx0.26/0.30$. `[F]`, `[DL]`
 
-- **Mediation genuinely fails, by 4–12 per cent.** Over the response range of $\Delta\Sigma(1')$ (1.80–7.37
-  $h\,{\rm Mpc}^{-1}$ at $z\approx0.5$), $C(k)$ = 1.035–1.119 `[F]`: the gas around the stacked galaxies is more
+- **Mediation genuinely fails, by 4–15 per cent.** Over the response range of $\Delta\Sigma(1')$ (2.11–9.14
+  $h\,{\rm Mpc}^{-1}$ at $z\approx0.5$), $C(k)$ = 1.042–1.148 `[F]`: the gas around the stacked galaxies is more
   depleted than the matter around them predicts.
-- **The window term is nearly feedback-blind; the mediation term carries the ordering.** At $1'$, $z\approx0.5$,
-  Convention T: $W$ = 1.026–1.054 (spread 0.005 across the FLAMINGO variants), $M$ = 1.055–1.108, ordered
-  fiducial < Jet < fgas−8σ `[F]`; the record's Convention C values are 1.028–1.056 and 1.051–1.104 `[R3A]`.
-  By $6'$, $C\to1$ in the strong-feedback runs is partly a cancellation ($W<1$, $M>1$).
+- **The window term is nearly feedback-blind; the mediation term carries the ordering.** At $1'$, $z\approx0.5$:
+  $W$ = 1.044–1.057 (spread 0.010 across the FLAMINGO variants), $M$ = 1.061–1.115, ordered
+  fiducial < Jet < fgas−8σ `[F]`. By $6'$, $C\to1$ in the strong-feedback runs is partly a cancellation ($W<1$,
+  $M>1$). At $z\approx0.26/0.30$ the window term differs more between runs (1.026–1.079 at $1'$).
 - **Low-mass hosts drive it.** Mediation would give $C(k)=1$ for any galaxy sample, so two halves of one sample
   test it (O-05). Split at the median host-halo mass, the lower half reaches $C(k)$ = 1.2–1.36 and the upper half
-  stays $\le1.10$ `[R3A]`. This is why weighting towards massive galaxies helps (§6.2).
-
+  stays $\le1.10$ `[R3A]` (a statement about $C(k)$, so it does not depend on the filter). This is why weighting
+  towards massive galaxies helps (§6.2).
 ![F3](img/fig3_backreaction.png)
 
 **F3.** Left: back-reaction $B(k)=P^{\rm hydro}_{mm}/P^{\rm DMO}$ (grey: 0.5–7 $h\,{\rm Mpc}^{-1}$). Right: the true
@@ -302,7 +314,9 @@ spectra. `[F]`, `[R3A-S4]`
   0.805–0.892 against $(f_m+f_bx)^2$ = 0.820–0.895 `[F]`. $(f_m+f_bx)^2$ is $P_{tt}/P_{mm}$ without $B$, and
   $P_{tt}/P_{mm}$ differs from $S_{\rm true}$ by $-1.3$ to $+1.9$ per cent at $k=5$, which is $B$ (left panel;
   `[R3A-S4]`).
-- **Window residual** of mapping $R\to k$ (§2.5): $+0.8$ to $+1.7$ per cent for $\Delta\Sigma$ `[R2]`.
+- **Window residual** of mapping $R\to k$ (§2.5): $+0.6$ to $+1.4$ per cent at $z\approx0.5$ `[DL]`.
+- **Reach.** The $1'$ aperture responds up to $9\,h\,{\rm Mpc}^{-1}$ at $z\approx0.5$, beyond the range over
+  which the back-reaction is quoted here.
 
 ---
 
@@ -324,15 +338,16 @@ quantity gets reported.
 
 ![F4](img/fig4_electrons_baryons.png)
 
-**F4.** The electron-to-baryon step for the v1 filter (`DSigma`): matter-crossed $Y_{bm}/Y_{em}$ (solid, jackknife
-band) and galaxy-crossed $Y_{gb}/Y_{ge}$ (dotted). `[F]`, `[R3A]`. The solid curves are crossed with the dark
-matter (Convention C); the total-matter version $Y_{bt}/Y_{et}$ that Route B strictly needs is not plotted.
+**F4.** The electron-to-baryon step: matter-crossed $Y_{bm}/Y_{em}$ (solid, jackknife band) and galaxy-crossed
+$Y_{gb}/Y_{ge}$ (dotted). `[F]`, `[DL]`. The solid curves are crossed with the dark matter; the total-matter
+version $Y_{bt}/Y_{et}$ that Route B strictly needs is within 2 per cent of them at every aperture `[DL]`.
 
-- **The step is large and model-dependent at small apertures.** $Y_{bm}/Y_{em}$ at $1'$: 1.16–1.85 ($z\approx0.5$),
-  1.35–2.63 ($z\approx0.26/0.30$); at $6'$: 1.03–1.10 and 1.04–1.16 `[F]`. In 3D, the stars carry 86–96 per cent of
-  it (README §3): stars sit at halo centres, where feedback has removed gas.
-- **The electron target is noisier across runs:** cross-run scatter of $C$ 0.095 (electrons) against 0.047
-  (baryons) (README §3); F1's dashed curves.
+- **The step is large and model-dependent at small apertures.** $Y_{bm}/Y_{em}$ at $1'$: 1.22–2.16 ($z\approx0.5$),
+  1.50–3.21 ($z\approx0.26/0.30$); at $6'$: 1.03–1.11 and 1.04–1.17 `[F]`. The galaxy-crossed step is larger
+  still at $1'$, 1.32–2.89 and 1.94–5.05. In 3D, the stars carry 86–96 per cent of the step (README §3): stars sit
+  at halo centres, where feedback has removed gas.
+- **The electron target is noisier across runs:** cross-run scatter of $C$ 0.094 (electrons) against 0.047
+  (baryons) at $z\approx0.5$ `[DL]`; F1's dashed curves.
 - **Status in the programme.** Its second checkpoint ("Gate B": the filter and the target field are frozen) was
   first passed with electrons as the target, then reopened when the electron target proved twice as scattered
   across runs (D-05). The evidence leans towards baryons; nothing is decided.
@@ -363,8 +378,9 @@ beam-compensated LRG bin 2 uses the NGC only `[REL README]`.
 - **The beam compensation is itself simulation-based.** The ACT beam smooths the kSZ profile, and the measured
   ratio is multiplied by $C_{\rm beam}$ to undo it: $C_{\rm beam}(1')$ = 2.42 (BGS) and 2.59 (LRG bin 1), the
   inverse mean beam factor of six simulations `[REL beam_factors.csv]`. This is a larger simulation input than
-  $C$ itself. In this paper the beam has to be folded into the calibration consistently, by computing $C$ on
-  beam-convolved simulated maps (O-12, open).
+  $C$ itself. The calibration of §4 carries no beam, so it applies to the beam-compensated $f_{\rm gas}$, which
+  exists for BGS and LRG bin 1 (your decision of 2026-12-08, D-24). LRG bins 2–4 have only the observed ratio
+  and would need a calibration computed on beam-convolved maps (O-12, open).
 - **Completeness weights:** f_gas v2.1 (neither probe carries the DESI completeness weights) is the default; v2.2
   (both) is not decided. The simulations have no fibre incompleteness.
 
@@ -375,20 +391,20 @@ beam-compensated LRG bin 2 uses the NGC only `[REL README]`.
   mediation fails most (§4). The kSZ stacks can carry such weights already; here the same weights are applied to
   the SHAM galaxies and to the lensing.
 
-![F6](../../mstar_weighting/img/sim_calibration_C.png)
+![F6](img/fig6_weighting_sims.png)
 
-**F6.** The weighting explainer's figure (`docs/mstar_weighting/README.md` §8.4): $C(k)$ (top), $C_{\mathcal F}(R)$
-for $\Delta\Sigma$ (middle) and the window term $W_{\mathcal F}$ (bottom), unweighted (dashed), $M_*^{2/3}$ (solid)
-and with the floor (dotted), for the two SHAM densities at $z\approx0.5$ and $z\approx0.26/0.30$. v1 filter
-(`DSigma`). `[MW]`. "With the floor" is the weight $M_*^{2/3}+M_{\min}^{2/3}$, with $M_{\min}$ the mean stellar
-mass of the lowest tenth of the sample, as in the data.
+**F6.** The simulated samples under the weighting: $C_{\mathcal F}(R)$ (top) and the window term
+$W_{\mathcal F}(R)$ (bottom), unweighted (dashed), $M_*^{2/3}$ (solid) and with the floor (dotted), for the two SHAM
+densities at $z\approx0.5$ and $z\approx0.26/0.30$. Convention C. `[F]`, `[DL]`. "With the floor" is the weight
+$M_*^{2/3}+M_{\min}^{2/3}$, with $M_{\min}$ the mean stellar mass of the lowest tenth of the sample, as in the data.
 
 - **Simulations** (F6): the galaxy–matter correlation coefficient $r^{\rm raw}_{gm}=P_{gm}/\sqrt{P_{gg}P_{mm}}$
   (shot noise kept in $P_{gg}$, so it cannot exceed 1), taken as its median over the response range of
-  $\Delta\Sigma(1')$, rises under the weighting from 0.67–0.71 to 0.79–0.84. $C_{\mathcal F}(1')$ falls from
-  1.105–1.249 to 1.046–1.129, entirely through $M_{\mathcal F}$. The feedback ordering survives, and the spread
-  across the FLAMINGO variants does not narrow (0.061 → 0.078). Reassigning the same weights to galaxies at random
-  gives no gain, so the gain comes from the weight following the galaxy `[MW]`.
+  $\Delta\Sigma(1')$, rises under the weighting from 0.66–0.70 to 0.78–0.83. $C_{\mathcal F}(1')$ falls in all
+  eight run–slice cells, from 1.059–1.257 to 1.044–1.141, entirely through $M_{\mathcal F}$ (the window term moves
+  by at most 0.004). The spread across the FLAMINGO variants grows at $z\approx0.5$ (0.032 → 0.056) and shrinks at
+  $z\approx0.26/0.30$ (0.045 → 0.021) `[DL]`. Reassigning the same weights to galaxies at random gives no gain,
+  so the gain comes from the weight following the galaxy `[MW]`.
 - **Data: the precision gain is about 20 per cent for BGS and 5–10 per cent for the LRGs** (same objects,
   $M_*^{2/3}$ against unweighted) `[SNR]`, `[TS]`:
 
@@ -404,16 +420,16 @@ mass of the lowest tenth of the sample, as in the data.
 ![F7](img/fig7_weighting_data.png)
 
 **F7.** Weighted over unweighted, same objects: kSZ gain (top), lensing gain (middle) and $f_{\rm gas}$ shift
-(bottom). Bands: simulated predictions (v1 filter, `DSigma`); data: v2 filter (`DSigma_lensing`). From
-DESIxHSC-Lensing `figures/2026-12/12-04/mstarweight_lensing/` `[LW]`.
+(bottom). Points: the data `[LW]`. Bands: the simulated samples, over the four runs and both SHAM densities, for
+the two samples with a matching slice `[DL]`. `[F]`
 
 - **Weighting does not raise $f_{\rm gas}$ in the data:** shift 0.987 ± 0.062 (BGS) and 0.951 ± 0.018 (LRG bins
-  1–4 combined); the simulations predicted +5 to +9 per cent at $1'$ ($z\approx0.5$) `[LW]`. The lensing gains as
-  much as the kSZ, or more.
+  1–4 combined) `[LW]`; the simulations predict +3 to +9 per cent at $1'$ for LRG bin 1 and +3 to +16 for BGS
+  `[F]`. The lensing gains as much as the kSZ, or more.
 - **This is a test of $C$, not just a curiosity.** $x^{\rm T}_{\mathcal F}$ is a property of the fields and cannot
   depend on galaxy weights, so in the simulations $C$ falls exactly as much as the ratio rises. Applying the simulated
-  $C$ to weighted and unweighted data gives $x$ about 10 per cent apart in LRG bin 1 (simulated shift 1.039 over
-  $1'$–$6'$ against 0.941 ± 0.032 measured, `[LW]` §4). It is the data's version of the two-sample test of §4
+  $C$ to weighted and unweighted data gives $x$ about 10 per cent apart in LRG bin 1 (simulated shift 1.042 over
+  $1'$–$6'$ `[F]` against 0.941 ± 0.032 measured, `[LW]` §4). It is the data's version of the two-sample test of §4
   (O-05): two weightings of one sample must give the same $x$.
 - **Not physics yet.** Untested candidates `[LW]` §4:
   - the weighted BGS sits at higher redshift (+0.021), so the filter matching is off by ~8 per cent in radius;
@@ -422,7 +438,10 @@ DESIxHSC-Lensing `figures/2026-12/12-04/mstarweight_lensing/` `[LW]`.
   - the kSZ estimator's normalisation $\sigma_w/r_V$ ($\sigma_w$ is the weighted rms of the reconstructed
     velocities, $r_V$ their correlation with the true ones), which assumes the same velocity statistics for heavy
     and light galaxies;
-  - the v1 against the v2 filter; SHAM against the DESI selection.
+  - SHAM against the DESI selection.
+
+  The filter is not a candidate: both sides use the same one, and the simulated shift barely moved when the
+  simulations were switched to it `[DL]`.
 
 ---
 
@@ -434,11 +453,14 @@ DESIxHSC-Lensing `figures/2026-12/12-04/mstarweight_lensing/` `[LW]`.
   \times\underbrace{f_{\rm gas}(R)}_{\text{data}},\qquad
   S = B\,\frac{f_m^2}{(1-f_bx^{\rm T}_{\mathcal F})^2}
   $$
-  at the aperture's effective $k$ ($\Delta\Sigma(1')$ responds at 1.8–7.4 $h\,{\rm Mpc}^{-1}$ at $z\approx0.5$
-  `[MW]`), compared with the four runs' own $S(k)$ (F3). This is written with the baryon $C$
+  at the aperture's effective $k$ ($\Delta\Sigma(1')$ responds at 2.1–9.1 $h\,{\rm Mpc}^{-1}$ at $z\approx0.5$
+  `[DL]`), compared with the four runs' own $S(k)$ (F3). This is written with the baryon $C$
   and the galaxy-crossed step; the electron-$C$ form of §5 is the same product.
-- **Inputs still to make:** $C^{\rm T}_{\mathcal F}$ (and the $e\to b$ step) with the v2 filter (`DSigma_lensing`)
-  and the data's beam, at each sample's redshift, unweighted and $M_*^{2/3}$-weighted, with jackknife errors.
+- **Inputs made (2026-12-08, `[DL]`):** $C^{\rm T}_{\mathcal F}$ and the $e\to b$ step with the data's filter at
+  the four slices, with jackknife errors; their $M_*^{2/3}$-weighted versions at $z\approx0.5$ and
+  $z\approx0.26/0.30$, without errors.
+- **Inputs still to make:** a beamed calibration for LRG bins 2–4 (O-12); $w_e$ and the back-reaction away from
+  $z\approx0.5$; errors on the weighted factors.
 - **[RESULT: F8, $x^{\rm T}_{\mathcal F}(R)$ for five samples with the simulations]**
 - **[RESULT: F9, $S(k_{\rm eff})$ against the simulations and the literature]**
 - **Error budget (not computed):**
@@ -446,11 +468,11 @@ DESIxHSC-Lensing `figures/2026-12/12-04/mstarweight_lensing/` `[LW]`.
   | term | status |
   |---|---|
   | statistical (kSZ bootstrap + lensing jackknife) | in the release covariances `[REL]` |
-  | $C$: cross-run spread | measured, v1 filter only |
+  | $C$: cross-run spread | measured: 4.4–8.1 per cent over the four slices `[DL]` |
   | $C$: jackknife | measured, $\le0.009$ at $1'$ `[F]` |
-  | $e\to b$ step | measured, v1 filter; large at $1'$ (§5) |
+  | $e\to b$ step | measured; large at $1'$ (§5) |
   | back-reaction | $z\approx0.5$ only (O-14) |
-  | window residual $R\to k$ | +0.8 to +1.7 per cent (`DSigma`) `[R2]` |
+  | window residual $R\to k$ | +0.6 to +1.4 per cent at $z\approx0.5$ `[DL]` |
   | beam | open (O-12) |
   | velocity reconstruction $r_V$ | open (O-16) |
 
@@ -462,6 +484,9 @@ DESIxHSC-Lensing `figures/2026-12/12-04/mstarweight_lensing/` `[LW]`.
   (D-18), and three of the four are variants of one code. A third code family would address both (O-11, open).
 - **Selection.** The simulated samples are the top $N$ by stellar mass; DESI's are colour-selected. There is no
   fibre incompleteness in the simulations.
+- **The smallest aperture.** At $1'$ the filter responds out to $9\,h\,{\rm Mpc}^{-1}$ at $z\approx0.5$ and 14 at
+  $z\approx0.26/0.30$ `[DL]`. The two codes disagree most there (§4), the back-reaction is quoted over 0.5–7
+  only, and the runs' resolution at those wavenumbers has not been checked.
 - **Redshift coverage of the simulation inputs.** The two codes' low-redshift snapshots differ (O-22), and the
   back-reaction is measured at $z\approx0.5$ only (O-14).
 - **Observational.** The beam (O-12). The sky projection: a lens bin spans a range of redshift, so each aperture
@@ -485,22 +510,25 @@ DESIxHSC-Lensing `figures/2026-12/12-04/mstarweight_lensing/` `[LW]`.
    $C_{\mathcal F}$ reproduces the exact sum, passes its absolute threshold but is marginally worse for some
    weighted samples than for the unweighted one, which the predictions required it not to be. No quoted number
    uses the binned route; accept or not. (ii) How to define a host-mass weight for comparison.
+5. Whether the Gate A verdict (D-18) stands as stated now that the two codes differ by 4.1 per cent at $1'$,
+   $z\approx0.5$ (§4; `[DL]` §6).
 
 **Work:**
-1. $C$ with the v2 filter and beam at the data redshifts, unweighted and weighted, with jackknife errors. Removes the
-   filter mismatch from §6.2 and gives the paper's central table.
+1. Done 2026-12-08: $C$, the split and the $e\to b$ step with the data's filter, and the weighted samples (§4–§6,
+   `[DL]`). What it left: a beamed calibration for LRG bins 2–4 (O-12), and a look at the $1'$ aperture's reach
+   in $k$ (§8).
 2. The error budget of §7.
 3. The weighting tension: BGS redshift matching, the velocity normalisation, the $M_*$-scatter test.
-4. A record entry for the $z\approx0.75$ and $1.0$ work (README §5 says it has none).
-
+4. The split and the weighted samples at $z\approx0.75$ and $1.0$, where only $C$ and the $e\to b$ step were run.
 ---
 
 ## Appendix A: where everything is
 
 | key | file |
 |---|---|
-| `[F]` | `figures/2026-12/12-06/paper_outline/paper_outline_figures.txt` (git-ignored; rerun `scripts/cross_corr/plot_paper_outline.py` to regenerate) |
+| `[F]` | `figures/2026-12/12-08/paper_outline/paper_outline_figures.txt` (git-ignored; rerun `scripts/cross_corr/plot_paper_outline.py` to regenerate) |
 | `[SNR]` | `figures/2026-12/12-06/paper_outline/snr_by_weighting.txt`, from `scratch/snr_by_weighting.py` (both git-ignored) |
+| `[DL]` | `docs/cross_corr/records/dsigma_lensing_record.md`; numbers in `data/cross_corr_C/dsigma_lensing/dsigma_lensing_analysis.{txt,npz}` |
 | `[R2]` | `docs/cross_corr/records/tasks_7_to_10_record.md` |
 | `[R3A]`, `[R3A-S4]` | `docs/cross_corr/records/round3a_record.md`; `data/cross_corr_C/round3a/stage4_backreaction.txt` |
 | `[MW]` | `docs/cross_corr/records/mstar_weighted_record.md`; explainer `docs/mstar_weighting/README.md` |
@@ -511,7 +539,7 @@ DESIxHSC-Lensing `figures/2026-12/12-04/mstarweight_lensing/` `[LW]`.
 | O-*, D-* | `docs/cross_corr/open-items.md`, `docs/cross_corr/decisions.md` |
 | derivations | `docs/cross_corr/mathematical_formalism.md`; narrative `programme_synthesis.md` |
 | README | `docs/cross_corr/README.md`: status, rules and code map of the programme |
-| simulation products | `data/cross_corr_C/calibration_*.npz` (F1), `data/cross_corr_C/round3a/` (F2–F4) |
+| simulation products | `data/cross_corr_C/dsigma_lensing/` (F1, F2, F4, F6 and the bands of F7), `data/cross_corr_C/round3a/stage4_backreaction.npz` (F3) |
 
 ---
 
@@ -520,28 +548,30 @@ DESIxHSC-Lensing `figures/2026-12/12-04/mstarweight_lensing/` `[LW]`.
 - **Routes.** Route B: $x$ from the kSZ over the lensing (this paper). Route A: from the kSZ, galaxy clustering and
   a theory matter spectrum (deferred).
 - **Conventions.** Convention C: $m$ is the dark matter. Convention T: $m$ is replaced by the total matter $t$
-  (used here). The record's headline numbers for $C$ (1.105, 1.138, 1.166 at $1'$ for FLAMINGO fiducial, Jet,
-  fgas−8σ) are Convention C; Convention T differs from them by at most 0.0052 over $1'$–$6'$ at any slice `[F]`.
+  (used here). For baryons the two give calibration factors within 0.0077 of each other over $1'$–$6'$ at any
+  slice `[DL]`.
 - **Gates.** The programme's three checkpoints. A: the cross-run scatter of the calibration is small enough for a
-  fixed calibration (passes). B: the filter and the target field are frozen (reopened on the field, §5). C: the
-  data are internally consistent (not reached).
+  fixed calibration (passed, D-18, before the filter changed; see §4 and §9). B: the filter and the target field are
+  frozen (reopened on the field, §5). C: the data are internally consistent (not reached).
 - **Rounds.** Round two `[R2]` introduced $C$; Round 3A `[R3A]` added $C(k)$, the split
-  $C_{\mathcal F}=W_{\mathcal F}M_{\mathcal F}$ and the back-reaction.
+  $C_{\mathcal F}=W_{\mathcal F}M_{\mathcal F}$ and the back-reaction; the run of 2026-12-08 `[DL]` redid the
+  filtered quantities with the data's filter.
 - **D- and O- codes** are entries of `decisions.md` and `open-items.md`. Those cited above:
 
 | code | in one line | status |
 |---|---|---|
 | D-05 | which field is the target, electrons or baryons | reopened; leans to baryons |
-| D-10 | the filter set: $\Delta\Sigma$ fiducial, $\Upsilon(R_0=1')$ as cross-check, the $Y$ transform dropped | provisional |
+| D-10 | the earlier filter set, with $\Upsilon(R_0=1')$ as cross-check and the Park et al. transform dropped | superseded by D-24 |
 | D-14 | the feedback dependence of $C$ is carried as a prior width | provisional |
 | D-18 | Gate A passes, with the four-run caveat | settled |
 | D-21 | the back-reaction is measured, not set to 1 | settled at $z\approx0.5$ |
-| O-02 | a smooth difference-of-Gaussians kernel does not bring $C$ closer to 1 | done |
-| O-03 | a relation $C(x)$ across runs fails | done |
+| D-24 | the v2 filter (`DSigma_lensing`) is the programme's filter; no beam, no stamps in the calibration | settled |
+| O-02 | a smooth difference-of-Gaussians kernel does not bring $C$ closer to 1 | done, before the filter changed |
+| O-03 | a relation $C(x)$ across runs fails | done, before the filter changed |
 | O-05 | $C(k)$ differs between the two host-mass halves of a sample | done |
 | O-06 | the low-redshift gap between codes follows the snapshot, not the sample | done |
 | O-11 | a third code family | open |
-| O-12 | the beam correction for the adopted filter | open |
+| O-12 | a calibration with the beam folded in | open |
 | O-13 | sky projection and redshift evolution across a lens bin | open |
 | O-14 | the back-reaction at $z\approx0.26$ | open |
 | O-16 | the velocity-reconstruction factor on the kSZ | open |

@@ -1,6 +1,6 @@
 # Decision log
 
-**As of 2026-11-21** (D-23 added; 2026-10-20: D-22 added; Round 3A, 2026-09-27: D-05, D-10, D-14, D-19 updated; D-21 added). One entry per decision. Status is one of **settled**, **provisional** (settled unless a named open item overturns it), **open**, **reopened**, **superseded**. Entries are never deleted; a reversed decision gets its status changed and a pointer to what replaced it. Evidence points at the record or document that holds the numbers; nothing here is a number's primary home.
+**As of 2026-12-08** (D-24 added, D-10 superseded for Route B; 2026-11-21: D-23 added; 2026-10-20: D-22 added; Round 3A, 2026-09-27: D-05, D-10, D-14, D-19 updated; D-21 added). One entry per decision. Status is one of **settled**, **provisional** (settled unless a named open item overturns it), **open**, **reopened**, **superseded**. Entries are never deleted; a reversed decision gets its status changed and a pointer to what replaced it. Evidence points at the record or document that holds the numbers; nothing here is a number's primary home.
 
 Read with `README.md` (map and status) and `open-items.md` (what could change these).
 
@@ -69,7 +69,7 @@ Read with `README.md` (map and status) and `open-items.md` (what could change th
 - **Supersedes:** `records/tasks_1_to_4_record.md` Next step 1.
 
 ### D-10 Filter set: $\Delta\Sigma$ fiducial, $\Upsilon(R_0=1')$ cross-check, Park et al. $Y$ transform dropped
-- **Status:** provisional
+- **Status:** superseded for Route B by D-24 (2026-12-08); it stands as the record of the v1-filter choices
 - **Date:** `records/tasks_7_to_10_record.md` recommendation; caveats added 2026-09-20; $R_0$ set to $1'$ 2026-09-27
 - **Decision:** as stated.
 - **$R_0$ (2026-09-27, user decision):** the cross-check is $\Upsilon(R_0 = 1')$, as in the $R_0$ scan (`records/r_profiles_implementation_plan.md` U6), the r-profile configs and `filter_specification.md` §2; the round-two record's $2'$ recommendation is superseded. On the pooled four-run scatter of $C$, $\Upsilon(1')$ was the one filter round two could disfavour (1.7σ at $z\approx0.5$).
@@ -158,3 +158,17 @@ Read with `README.md` (map and status) and `open-items.md` (what could change th
   - **Errors.** No error bars: harmonic-space spectra only, as Round 3A.
 - **Why:** the Poisson-subtracted coefficients exceed 1 for these sub-Poisson samples (`records/round3a_record.md`, Stage 2), so only the unsubtracted coefficient can show a move towards 1.
 - **Reversible:** every weighting is a config entry in `scripts/configs/cross_corr/mstar_weighted_*.yaml`; outputs are in `data/cross_corr_C/mstar_weighted/`.
+
+### D-24 The v2 filter (`DSigma_lensing`) is the programme's filter
+- **Status:** settled (user decisions, 2026-12-08)
+- **Date:** 2026-12-08 (`predictions/2026-12-08_dsigma_lensing.md`; results in `records/dsigma_lensing_record.md`)
+- **Decision:**
+  - **The filter.** Filtered results for Route B use the v2 filter (`DSigma_lensing`): the lensing-bin average of $\Delta\Sigma$ over the bins whose geometric means are the data's nine apertures ($1'$–$6'$; first edge $0.7406'$), as the $f_{\rm gas}$ measurement has since 2026-10-23. It replaces the v1 filter (`DSigma`) of D-10 and the ring width of D-16 for this route.
+  - **No beam in the calibration.** The factors are for the beam-compensated $f_{\rm gas}$, whose simulated counterpart is the unbeamed ratio. Folding the beam into $C$ (O-12) is not done.
+  - **No stamps.** The 0.25′ stamps of the production filter act on the beamed numerator only and are absorbed in $C_{\rm beam}$. The map-level estimator centres the kernel on the galaxy's pixel; against true-position stacks the ratios entering $C$ differ by at most 0.18 per cent (record, check 5), which is not corrected.
+  - **Scope.** $C$ with jackknife errors at the four slices; the split, the response ranges and the weighted samples at $z\approx0.5$ and $z\approx0.26/0.30$. $\Upsilon$, the Park et al. transform, the difference of Gaussians and Route A are not carried over.
+  - **v1 results** stay in the records as history. They are not shown in `paper_outline/outline.md`, and v2 products hold no v1 arrays.
+- **Why:** the data use the v2 filter, so a v1 calibration would be applied to a different functional of the same field. The v2 filter is the lensing estimator's own bin average, so both legs of the ratio are filtered alike (the question O-08 asked; O-08 itself was not re-examined).
+- **Evidence:** `records/dsigma_lensing_record.md`. Under the v2 filter the four-run scatter of $C$ is 4.7 per cent at $z\approx0.5$ (v1: 4.5 on the same bins), but the two codes differ by 4.1 per cent there (v1: 1.3).
+- **Open:** whether D-18's Gate A verdict carries over as stated (record §6); the user's call.
+- **Reversible:** `stack.lensing_filter` in `scripts/configs/cross_corr/dsigma_lensing/*.yaml`; outputs in `data/cross_corr_C/dsigma_lensing/`; the v1 products are untouched.

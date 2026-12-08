@@ -103,7 +103,7 @@ Priority 1: cheap and decides something that is currently blocking. Priority 2: 
 - **Cost:** high. Run O-06 first; it may explain the $z\approx0.26$ discrepancy without this.
 
 ### O-12 Beam correction for the adopted filter
-- **Status:** open; needed before any data application
+- **Status:** open; needed before any data application. 2026-12-08: the v2-filter calibration (D-24) is unbeamed, for the beam-compensated $f_{\rm gas}$ of BGS and LRG bin 1; a beamed calibration, which would also serve LRG bins 2–4, was not made (user decision)
 - **Decides:** $C_{\rm beam}(R;\mathcal F)$ is filter-dependent and does not transfer from the $\Delta\Sigma$ version (formalism Eq. 65).
 - **How:** forward-model the ACT beam into simulated maps and refilter; or, for a DoG, use the analytic composition $\sigma_i^2\to\sigma_i^2+\sigma_b^2$ (formalism Eq. 24). Check `use_sim_scatter` behaviour with any new filter.
 

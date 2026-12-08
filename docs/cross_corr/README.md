@@ -1,6 +1,6 @@
 # kSZ × clustering baryon–matter cross-correlation programme: docs map
 
-**Status as of 2026-09-27 (Round 3A); file layout as of 2026-09-27.** This file is the entry point for every session, human or agent. It says which document to believe for what, where the programme stands, and the rules that code changes must follow. It contains no derivations and copies no numbers it does not need; numbers live in the task records and are cited from there.
+**Status as of 2026-12-08 (the v2 filter, `DSigma_lensing`, is the programme's filter: D-24); file layout as of 2026-09-27.** This file is the entry point for every session, human or agent. It says which document to believe for what, where the programme stands, and the rules that code changes must follow. It contains no derivations and copies no numbers it does not need; numbers live in the task records and are cited from there.
 
 Companion files at the same level: `decisions.md` (what has been decided, with status) and `open-items.md` (what has been proposed and not yet done).
 
@@ -16,7 +16,9 @@ The programme measures $x = P_{bm}/P_{mm}$, the baryon–matter cross-correlatio
 
 | document | authoritative for | superseded on | status |
 |---|---|---|---|
-| `paper_outline/outline.md` | a paper-shaped outline of the Route B paper for the user to read before drafting: formalism, calibration, electrons vs baryons, data and weighting, open decisions, with figures (2026-12-06) | nothing; numbers are cited from the records and the files it names | outline, not a record |
+| `paper_outline/outline.md` | a paper-shaped outline of the Route B paper for the user to read before drafting: formalism, calibration, electrons vs baryons, data and weighting, open decisions, with figures (2026-12-06; v2 filter since 2026-12-08) | nothing; numbers are cited from the records and the files it names | outline, not a record |
+| `records/dsigma_lensing_record.md` | every number under the v2 filter (`DSigma_lensing`): $C$ at the four slices, scatter, response ranges, the split, the electron-to-baryon step, the weighted samples and their gains; predictions scored (2026-12-08) | nothing | **current, append-only** |
+| `predictions/2026-12-08_dsigma_lensing.md` | the v2-filter predictions and the kernel's definition, as written before the run | nothing (scored in `records/dsigma_lensing_record.md` §4) | frozen |
 | `../mstar_weighting/README.md` | a human-readable explainer of the stellar-mass weighting, data and simulations together: derivations, figures, literature, open items (2026-11-23) | nothing; numbers are cited from the record | explainer, not a record |
 | `records/mstar_weighted_record.md` | the mass-weighted galaxy samples ($M_*^{2/3}$, with a floor, host mass): $r^{\rm raw}_{gX}(k)$, stochasticity, $C(k)$, $C_{\mathcal F}=W_{\mathcal F}M_{\mathcal F}$; predictions scored (2026-11-21) | nothing | **current, append-only** |
 | `predictions/2026-11-21_mstar_weighted.md` | the mass-weighted predictions, as written before the run | nothing (scored in `records/mstar_weighted_record.md` §4) | frozen |
@@ -67,6 +69,8 @@ When two documents disagree, the later row in this table wins. When a record and
 - Back-reaction $P^{\rm hydro}_{mm}/P^{\rm DMO}$ = 0.975–1.018 over $0.5\le k\le7\,h/$Mpc; enters $S$ one-to-one (D-21).
 - $e\to b$: $Y_{bm}/Y_{em}$ at $1'$ = 1.16–1.85; $x_b/x_{\rm ion}$ at $k=5\,h/$Mpc = 1.2–2.3, 86–96 per cent of the step from stars.
 - $\Delta\Sigma$ log-slope $-1.3$ ($z\approx0.5$) and $-1.2$ ($z\approx0.26$), not $-2$; $\Upsilon(1')$ keeps 50–83 per cent of the amplitude. A $C(x)$ line through the FLAMINGO variants does not predict TNG300-1, so the feedback prior (D-14) stands.
+
+**The v2 filter (2026-12-08, `records/dsigma_lensing_record.md`; choices in D-24).** The programme's filter for Route B is now the v2 filter (`DSigma_lensing`), the lensing-bin average of $\Delta\Sigma$ that the $f_{\rm gas}$ measurement uses; the numbers above this paragraph are for the v1 filter (`DSigma`) and stand as history. Under the v2 filter, baryons, Convention T: $C$ = 1.12–1.16 at $1'$ and 0.99–1.03 at $6'$ at $z\approx0.5$; four-run scatter 4.7 per cent (8.1 at $z\approx0.26/0.30$, 4.6 and 4.4 at $z\approx0.75$ and $1.0$), so Gate A's criterion is still met; but TNG300-1 and FLAMINGO fiducial now differ by 4.1 per cent at $z\approx0.5$ (v1: 1.3) and 13.0 at $z\approx0.26/0.30$ (v1: 9.3). The $1'$ aperture responds over 2.1–9.1 $h/$Mpc at $z\approx0.5$. Split at $1'$: $W$ = 1.04–1.06, $M$ = 1.06–1.12, ordering in $M$. $Y_{bm}/Y_{em}$ at $1'$ = 1.22–2.16. $M_*^{2/3}$ weighting lowers $C_{\mathcal F}(1')$ in 8/8 cells through $M_{\mathcal F}$, and the simulated $f_{\rm gas}$ shift stays above 1 (1.06–1.09 at $1'$), so the filter does not explain the tension with the data. No beam (O-12 open). Whether D-18 carries over as stated is open.
 
 **Runs:** TNG300-1; FLAMINGO L1_m9 fiducial, fgas$-8\sigma$, Jet_fgas$-4\sigma$. Two code families only. SIMBA and Illustris-1 dropped (too few SHAM galaxies).
 
@@ -138,7 +142,12 @@ Violating any of these has already cost a round. Each is justified in the formal
 | `data/cross_corr_C/mstar_weighted/` | their spectra and the analysis output |
 | `tests/test_frb_dm_xi.py` | its tests: painted rings, wiring against `compute_Y_matrix`, DM unit chains |
 | `data/frb_dm_xi/*.npz` | its outputs, one per run |
-| `scripts/cross_corr/plot_paper_outline.py` | figures F1–F5 of `paper_outline/outline.md`, plotting only from the stored products above and the $f_{\rm gas}$ paper's data release, each checked against a record number |
+| `src/rprofiles.py` (`build_lensing_kernel`, `lensing_bin_edges`), `src/kernels.py` (`w_dsigma_lensing`) | the v2 filter (`DSigma_lensing`) as a map-level kernel and its analytic transform; `compute_Y_matrix(lensing_edges=...)` |
+| `make_calibration_factor.py`, `make_ck_spectra.py` with `stack.lensing_filter`; `scripts/configs/cross_corr/dsigma_lensing/z{026,05,075,10}.yaml`; `runINT_dsigma_lensing.sh` | the v2-filter products (off by default; the v1 amplitudes of the pass are checked against the committed files and not written) |
+| `scripts/cross_corr/dsigma_lensing_analysis.py` | their numbers, the v1 comparison and the scored predictions (login node) |
+| `tests/test_dsigma_lensing_kernel.py` | the kernel, its transform, the amplitudes against direct stacks and Parseval sums, the wiring |
+| `data/cross_corr_C/dsigma_lensing/` | the v2-filter calibration and spectra files and the analysis output |
+| `scripts/cross_corr/plot_paper_outline.py` | figures F1–F7 of `paper_outline/outline.md`, plotting only from the v2-filter products, the Round 3A back-reaction file, the $f_{\rm gas}$ paper's data release and the weighting measurement's figure data, each checked against a record number |
 
 ---
 
@@ -154,17 +163,19 @@ docs/cross_corr/
   filter_specification.md         Phase 0 conventions; status note at its top
   paper_outline/
     outline.md                           paper-shaped outline of the Route B paper (2026-12-06), not a record
-    img/                                 its figures (F1–F5 from scripts/cross_corr/plot_paper_outline.py; F7 copied from DESIxHSC-Lensing)
+    img/                                 its figures (F1–F7 from scripts/cross_corr/plot_paper_outline.py)
   predictions/
     2026-09-27_round3a.md                dated predictions, written before Round 3A ran
     2026-10-20_frb_dm_xi.md              dated predictions, written before the FRB DM run
     2026-11-21_mstar_weighted.md         dated predictions, written before the mass-weighted run
+    2026-12-08_dsigma_lensing.md         dated predictions, written before the v2-filter run
   records/
     tasks_1_to_4_record.md               append-only, ground truth for round one
     tasks_7_to_10_record.md              append-only, ground truth for round two
     round3a_record.md                    append-only, ground truth for Round 3A
     frb_dm_xi_record.md                  append-only, the FRB DM–galaxy simulation
     mstar_weighted_record.md             append-only, the mass-weighted galaxy samples
+    dsigma_lensing_record.md             append-only, the v2 filter (DSigma_lensing)
     r_profiles_implementation_plan.md    append-only, Task 1 build log and U1–U7
   archive/
     cross_correlation_notes.md               v0.1, superseded 2026-09

@@ -4,6 +4,13 @@
 > field are replaced by `decisions.md` D-05 (reopened) and D-10 (provisional
 > filter set). §2's R₀ = 1′ is confirmed as the Υ cross-check (D-10,
 > 2026-09-27). The conventions in §2–9 are current.
+>
+> **Status, 2026-12-08:** this file specifies the v1 filter (`DSigma`) and its
+> relatives. Since `decisions.md` D-24 the programme's filter for Route B is the
+> v2 filter (`DSigma_lensing`), specified in
+> `predictions/2026-12-08_dsigma_lensing.md` and `records/dsigma_lensing_record.md`
+> §1; the discretization, normalization, projection, self-pair and error
+> conventions below apply to it unchanged.
 
 Phase 0, item 1 of `archive/cross_correlation_notes.md` Sec. 8: the single source
 of truth for the filter definitions, the discretization, and the normalization
